@@ -18,5 +18,5 @@
 | 12 | 5 bài pytest bắt buộc chạy thật trên Supabase | `scripts/test_db_integrity.py`, `docs/pytest_results.txt` | `5 passed, 0 failed, 0 skipped in 20.32s` | `PASS` |
 | 13 | Benchmark `EXPLAIN (ANALYZE, BUFFERS)` trước/sau tối ưu (< 25ms) | `scripts/benchmark_queries.py`, `docs/explain_*.txt` | `0.600 ms`, `0.385 ms`, `0.524 ms` (`Index Only Scan`, `Heap Fetches: 0`) | `PASS` |
 | 14 | Ảnh chụp Supabase Schema Visualizer / Table Editor | `docs/db_schema_proof.png` | Đã chụp thật từ `buiyen06's Org FREE / AuraClinic` Schema Visualizer (10 bảng, 0 secrets) | `PASS` |
-| 15 | `DB_ARCHITECTURE.md` (ERD + 4 câu hỏi bảo vệ Founder tự viết) | `DB_ARCHITECTURE.md`, `docs/DEFENSE_GUIDE.md` | ERD & số liệu thật đã điền; **chờ Founder tự viết 4 câu trả lời** | `IN_PROGRESS` |
-| 16 | Tài liệu học tập & `README.md` + Không lộ secrets & Push GitHub | `docs/*`, `README.md` | Tài liệu hoàn tất; chờ quét secrets & Founder xác nhận push GitHub | `IN_PROGRESS` |
+| 15 | `DB_ARCHITECTURE.md` (ERD + 4 câu hỏi bảo vệ Founder tự viết) | `DB_ARCHITECTURE.md`, `docs/DEFENSE_GUIDE.md` | ERD, bằng chứng thật và 4 câu trả lời tự viết của Founder chính xác 100% | `PASS` |
+| 16 | Tài liệu học tập & `README.md` + Không lộ secrets & Push GitHub | `docs/*`, `README.md` | Đã quét secrets (`0` leaks) & đẩy sạch lên `buiyen06/phase4-auraclinic-db-cloudflare` | `PASS` |
