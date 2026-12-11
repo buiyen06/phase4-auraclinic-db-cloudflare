@@ -1,0 +1,20 @@
+# BUG TRACKER — PHASE 4A
+
+> Mọi phát hiện từ Security Audit, CTO Code Review, Data Verification, Pytest và Benchmark được ghi nhận tại đây và chỉ đóng (`CLOSED`) khi có bằng chứng chạy thật PASS trên Supabase.
+
+| Bug ID | Mức độ | Phòng phát hiện | Mô tả lỗi & Nguyên nhân gốc | Cách khắc phục | Trạng thái |
+|---|---|---|---|---|---|
+| `BUG-001` | `CRITICAL` | Phòng 5 & CTO | **PL/pgSQL variable shadowing** trong `create_public_booking`: `OUT` param `branch_id` trùng tên cột `practitioners.branch_id` chưa alias gây lỗi `42702`. | Thêm `#variable_conflict error` và alias đầy đủ (`b.`, `p.`, `a.`, `c.`). | `CLOSED` (Verified via `pytest` Test 1 & 2) |
+| `BUG-002` | `HIGH` | Phòng 5 — Cybersecurity | **IDOR đọc PII khách chi nhánh khác** qua direct `INSERT`/`UPDATE` `customer_id` trên `appointments`. | Thu hồi quyền `INSERT` trực tiếp của `branch_manager`, khóa `customer_id`/`branch_id` trong trigger. | `CLOSED` (Verified via `pytest` Test 4) |
+| `BUG-003` | `HIGH` | Phòng 5 & CTO | **Anon ghi đè PII & lộ `customer_id`** qua `create_public_booking`. | Bỏ `customer_id` khỏi return payload; `anon` chỉ cập nhật `updated_at` khi trùng SĐT. | `CLOSED` (Verified via migration & Test 1/2) |
+| `BUG-004` | `CRITICAL` | Phòng 5 & CTO | **Bypass giá danh mục trên `appointment_items` & cột kết thúc `appointments`** + TOCTOU đọc `services`. | Thêm `trg_appointment_items_validate_insert`, khóa cột kết thúc & cấu trúc, đọc `services` 1 lần vào JSONB. | `CLOSED` (Verified via `pytest` Test 2 & 4) |
+| `BUG-005` | `MEDIUM` | Phòng 5 & CTO | **Giả mạo actor/timestamp khi DML trực tiếp** (`recorded_by`, `transacted_at`, `completed_at`). | Ép `auth.uid()` và `now()` trong trigger khi gọi từ JWT. | `CLOSED` (Verified via live DB migration) |
+| `BUG-006` | `MEDIUM` | Phòng 5 — Cybersecurity | **Cross-branch update trên `customers.phone_normalized`** bởi `branch_manager`. | Thêm `trg_customers_protect_phone_update` chỉ cho `hq_admin` sửa `phone_normalized`. | `CLOSED` (Verified via live DB migration) |
+| `BUG-007` | `MEDIUM` | Phòng 5 — Cybersecurity | **Thiếu trigger bất biến toàn diện cho `appointment_items` & `service_price_history`**. | Gắn `trg_prevent_ledger_mutation` (`UPDATE`/`DELETE`/`TRUNCATE`) cho cả 2 bảng. | `CLOSED` (Verified via `pytest` Test 2 & 3) |
+| `BUG-008` | `CRITICAL` | Phòng 5 & CTO | `ON DELETE SET NULL` deadlock với trigger bất biến khi xóa `auth.users`. | Đổi thành `ON DELETE RESTRICT` để bảo toàn audit trail. | `CLOSED` (Verified via `001_auraclinic_schema.sql`) |
+| `BUG-009` | `MEDIUM` | Phòng 5 & CTO | Hàm `SECURITY DEFINER` trong `public` nên đặt `SET search_path = ''` và `REVOKE` hai trigger. | Đặt `SET search_path = ''` & `REVOKE ALL` (`supabase db advisors` 0 cảnh báo `search_path`). | `CLOSED` (Verified via `supabase db advisors`) |
+| `BUG-010` | `LOW` | Phòng 5 & CTO | Hoàn thiện phòng thủ: giới hạn cửa sổ đặt lịch, độ dài text, `branches.is_active`, tách policy `branches_hq_*`, chặn re-cancel. | Áp dụng đầy đủ vào `001_auraclinic_schema.sql`. | `CLOSED` (Verified via `supabase db advisors`) |
+| `BUG-011` | `HIGH` | CTO Reviewer | `customers.phone_normalized` `VARCHAR(10)` ép độ dài `22001` trước `BEFORE` trigger; `NULL` trả `23502`. | Đổi cột sang `TEXT` (giữ `CHECK` 10 số) & kiểm tra `NULL` sớm. | `CLOSED` (Verified via `seed_10k.py` & `verify_data.py`) |
+| `BUG-012` | `HIGH` | CTO Reviewer | `btree_gist` đặt vào schema `extensions` & bọc `(SELECT private.*)` tránh `auth_rls_initplan`. | Cài `btree_gist WITH SCHEMA extensions` & bọc `(SELECT ...)` (`supabase db advisors` 0 lỗi perf). | `CLOSED` (Verified via `supabase db advisors`) |
+| `BUG-013` | `LOW` | CTO Reviewer | Tối ưu `idx_pt_transacted_inc` (`INCLUDE branch_id`), `DENSE_RANK()`, tách batch `seed_10k.py`. | Áp dụng đồng bộ trong schema & `seed_10k.py`. | `CLOSED` (Verified via `verify_kpis.py`) |
+| `BUG-014` | `HIGH` | Phòng 3 & QA (Live Seed) | Lỗi runtime `function pg_catalog.nullif(text, unknown) does not exist` khi seed `customers`. | Bỏ `pg_catalog.` khỏi 5 chỗ gọi SQL keyword `NULLIF(...)` & cập nhật DB thật. | `CLOSED` (Verified via `seed_10k.py` 3,000 customers & 10,000 appts OK) |

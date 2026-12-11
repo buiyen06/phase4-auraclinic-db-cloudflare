@@ -1,0 +1,82 @@
+================================================================================
+AURACLINIC PHASE 4A — EXPLAIN BEFORE OPTIMIZATION (NO REPORTING INDEXES)
+Timestamp (VN): 2026-12-12 03:17:56 +0700
+================================================================================
+
+--- Active Indexes on appointments & payment_transactions ---
+  appointments.appointments_booking_code_key: CREATE UNIQUE INDEX appointments_booking_code_key ON public.appointments USING btree (booking_code)
+  appointments.appointments_id_branch_id_key: CREATE UNIQUE INDEX appointments_id_branch_id_key ON public.appointments USING btree (id, branch_id)
+  appointments.appointments_pkey: CREATE UNIQUE INDEX appointments_pkey ON public.appointments USING btree (id)
+  appointments.excl_appointments_no_overlap: CREATE INDEX excl_appointments_no_overlap ON public.appointments USING gist (practitioner_id, tstzrange(start_time, end_time, '[)'::text)) WHERE (status <> 'cancelled'::appointment_status)
+  appointments.idx_appointments_customer_time: CREATE INDEX idx_appointments_customer_time ON public.appointments USING btree (customer_id, start_time DESC)
+  payment_transactions.idx_payment_transactions_appointment_time: CREATE INDEX idx_payment_transactions_appointment_time ON public.payment_transactions USING btree (appointment_id, transacted_at)
+  payment_transactions.payment_transactions_pkey: CREATE UNIQUE INDEX payment_transactions_pkey ON public.payment_transactions USING btree (id)
+
+### KPI 1: Net Revenue (Branch Q1, 2026-07-01 .. 2026-09-30 Asia/Ho_Chi_Minh)
+5-Run PostgreSQL Execution Time (ms): [4.108, 2.407, 2.325, 2.393, 2.37] | Median=2.393 ms | Client+Network RTT Median=50.67 ms
+
+Aggregate  (cost=434.29..434.31 rows=1 width=56) (actual time=2.320..2.321 rows=1 loops=1)
+  Buffers: shared hit=2830
+  ->  Index Scan using idx_payment_transactions_appointment_time on payment_transactions pt  (cost=0.29..399.04 rows=1566 width=12) (actual time=0.296..2.007 rows=1571 loops=1)
+        Index Cond: ((transacted_at >= '2026-06-30 17:00:00+00'::timestamp with time zone) AND (transacted_at < '2026-09-30 17:00:00+00'::timestamp with time zone))
+        Filter: (branch_id = 4)
+        Rows Removed by Filter: 2083
+        Buffers: shared hit=2830
+Planning Time: 0.145 ms
+Execution Time: 2.370 ms
+
+### KPI 2: Top Practitioners (Branch Q1, 2026-07-01 .. 2026-09-30 Asia/Ho_Chi_Minh)
+5-Run PostgreSQL Execution Time (ms): [2.711, 2.574, 2.868, 2.797, 2.673] | Median=2.711 ms | Client+Network RTT Median=50.89 ms
+
+Limit  (cost=623.80..623.84 rows=3 width=86) (actual time=2.593..2.603 rows=5 loops=1)
+  Buffers: shared hit=2063
+  ->  WindowAgg  (cost=623.80..623.84 rows=3 width=86) (actual time=2.592..2.600 rows=5 loops=1)
+        Buffers: shared hit=2063
+        ->  Sort  (cost=623.77..623.78 rows=3 width=78) (actual time=2.587..2.589 rows=5 loops=1)
+              Sort Key: ((COALESCE(sum(a.total_amount), '0'::numeric))::bigint) DESC, (count(*)) DESC, a.practitioner_id
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=2063
+              ->  Nested Loop  (cost=622.46..623.75 rows=3 width=78) (actual time=2.568..2.581 rows=5 loops=1)
+                    Buffers: shared hit=2063
+                    ->  Hash Join  (cost=622.33..622.60 rows=3 width=57) (actual time=2.556..2.562 rows=5 loops=1)
+                          Hash Cond: (a.branch_id = b.id)
+                          Buffers: shared hit=2053
+                          ->  HashAggregate  (cost=621.26..621.48 rows=15 width=32) (actual time=2.537..2.540 rows=5 loops=1)
+                                Group Key: a.practitioner_id
+                                Batches: 1  Memory Usage: 24kB
+                                Buffers: shared hit=2052
+                                ->  Index Scan using appointments_id_branch_id_key on appointments a  (cost=0.29..614.40 rows=914 width=24) (actual time=1.036..2.385 rows=737 loops=1)
+                                      Index Cond: (branch_id = 4)
+                                      Filter: ((start_time >= '2026-06-30 17:00:00+00'::timestamp with time zone) AND (start_time < '2026-09-30 17:00:00+00'::timestamp with time zone) AND (status = 'completed'::appointment_status))
+                                      Rows Removed by Filter: 3576
+                                      Buffers: shared hit=2052
+                          ->  Hash  (cost=1.03..1.03 rows=3 width=33) (actual time=0.014..0.015 rows=3 loops=1)
+                                Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                Buffers: shared hit=1
+                                ->  Seq Scan on branches b  (cost=0.00..1.03 rows=3 width=33) (actual time=0.010..0.011 rows=3 loops=1)
+                                      Buffers: shared hit=1
+                    ->  Index Scan using practitioners_id_branch_id_key on practitioners p  (cost=0.14..0.37 rows=1 width=29) (actual time=0.003..0.003 rows=1 loops=5)
+                          Index Cond: (id = a.practitioner_id)
+                          Buffers: shared hit=10
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.345 ms
+Execution Time: 2.673 ms
+
+### KPI 3: Repeat Customer Rate (Branch Q1, 2026-07-01 .. 2026-09-30 Asia/Ho_Chi_Minh)
+5-Run PostgreSQL Execution Time (ms): [2.812, 2.871, 2.805, 2.884, 2.803] | Median=2.812 ms | Client+Network RTT Median=51.31 ms
+
+Aggregate  (cost=641.55..641.58 rows=1 width=36) (actual time=2.754..2.755 rows=1 loops=1)
+  Buffers: shared hit=2052
+  ->  HashAggregate  (cost=618.97..627.18 rows=821 width=16) (actual time=2.609..2.698 rows=580 loops=1)
+        Group Key: a.customer_id
+        Batches: 1  Memory Usage: 105kB
+        Buffers: shared hit=2052
+        ->  Index Scan using appointments_id_branch_id_key on appointments a  (cost=0.29..614.40 rows=914 width=8) (actual time=1.011..2.375 rows=737 loops=1)
+              Index Cond: (branch_id = 4)
+              Filter: ((start_time >= '2026-06-30 17:00:00+00'::timestamp with time zone) AND (start_time < '2026-09-30 17:00:00+00'::timestamp with time zone) AND (status = 'completed'::appointment_status))
+              Rows Removed by Filter: 3576
+              Buffers: shared hit=2052
+Planning Time: 0.184 ms
+Execution Time: 2.803 ms
+

@@ -1,0 +1,83 @@
+================================================================================
+AURACLINIC PHASE 4A — EXPLAIN AFTER OPTIMIZATION (WITH COVERING & PARTIAL INDEXES)
+Timestamp (VN): 2026-12-12 03:17:58 +0700
+================================================================================
+
+--- Active Indexes on appointments & payment_transactions ---
+  appointments.appointments_booking_code_key: CREATE UNIQUE INDEX appointments_booking_code_key ON public.appointments USING btree (booking_code)
+  appointments.appointments_id_branch_id_key: CREATE UNIQUE INDEX appointments_id_branch_id_key ON public.appointments USING btree (id, branch_id)
+  appointments.appointments_pkey: CREATE UNIQUE INDEX appointments_pkey ON public.appointments USING btree (id)
+  appointments.excl_appointments_no_overlap: CREATE INDEX excl_appointments_no_overlap ON public.appointments USING gist (practitioner_id, tstzrange(start_time, end_time, '[)'::text)) WHERE (status <> 'cancelled'::appointment_status)
+  appointments.idx_appointments_branch_start: CREATE INDEX idx_appointments_branch_start ON public.appointments USING btree (branch_id, start_time DESC)
+  appointments.idx_appointments_completed_branch_start_inc: CREATE INDEX idx_appointments_completed_branch_start_inc ON public.appointments USING btree (branch_id, start_time) INCLUDE (practitioner_id, customer_id, total_amount) WHERE (status = 'completed'::appointment_status)
+  appointments.idx_appointments_completed_start_inc: CREATE INDEX idx_appointments_completed_start_inc ON public.appointments USING btree (start_time) INCLUDE (branch_id, practitioner_id, customer_id, total_amount) WHERE (status = 'completed'::appointment_status)
+  appointments.idx_appointments_customer_time: CREATE INDEX idx_appointments_customer_time ON public.appointments USING btree (customer_id, start_time DESC)
+  payment_transactions.idx_payment_transactions_appointment_time: CREATE INDEX idx_payment_transactions_appointment_time ON public.payment_transactions USING btree (appointment_id, transacted_at)
+  payment_transactions.idx_pt_branch_transacted_inc: CREATE INDEX idx_pt_branch_transacted_inc ON public.payment_transactions USING btree (branch_id, transacted_at) INCLUDE (transaction_type, amount)
+  payment_transactions.idx_pt_transacted_inc: CREATE INDEX idx_pt_transacted_inc ON public.payment_transactions USING btree (transacted_at) INCLUDE (transaction_type, amount)
+  payment_transactions.payment_transactions_pkey: CREATE UNIQUE INDEX payment_transactions_pkey ON public.payment_transactions USING btree (id)
+
+### KPI 1: Net Revenue (Branch Q1, 2026-07-01 .. 2026-09-30 Asia/Ho_Chi_Minh)
+5-Run PostgreSQL Execution Time (ms): [0.724, 0.604, 0.563, 0.577, 0.6] | Median=0.6 ms | Client+Network RTT Median=51.51 ms
+
+Aggregate  (cost=81.77..81.79 rows=1 width=56) (actual time=0.537..0.537 rows=1 loops=1)
+  Buffers: shared hit=12
+  ->  Index Only Scan using idx_pt_branch_transacted_inc on payment_transactions pt  (cost=0.29..46.52 rows=1566 width=12) (actual time=0.021..0.274 rows=1571 loops=1)
+        Index Cond: ((branch_id = 4) AND (transacted_at >= '2026-06-30 17:00:00+00'::timestamp with time zone) AND (transacted_at < '2026-09-30 17:00:00+00'::timestamp with time zone))
+        Heap Fetches: 0
+        Buffers: shared hit=12
+Planning Time: 0.179 ms
+Execution Time: 0.600 ms
+
+### KPI 2: Top Practitioners (Branch Q1, 2026-07-01 .. 2026-09-30 Asia/Ho_Chi_Minh)
+5-Run PostgreSQL Execution Time (ms): [0.516, 0.401, 0.383, 0.385, 0.385] | Median=0.385 ms | Client+Network RTT Median=52.61 ms
+
+Limit  (cost=43.73..43.77 rows=3 width=86) (actual time=0.317..0.324 rows=5 loops=1)
+  Buffers: shared hit=20
+  ->  WindowAgg  (cost=43.73..43.77 rows=3 width=86) (actual time=0.316..0.322 rows=5 loops=1)
+        Buffers: shared hit=20
+        ->  Sort  (cost=43.71..43.71 rows=3 width=78) (actual time=0.312..0.313 rows=5 loops=1)
+              Sort Key: ((COALESCE(sum(a.total_amount), '0'::numeric))::bigint) DESC, (count(*)) DESC, a.practitioner_id
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=20
+              ->  Nested Loop  (cost=40.76..43.68 rows=3 width=78) (actual time=0.294..0.306 rows=5 loops=1)
+                    Buffers: shared hit=20
+                    ->  Nested Loop  (cost=40.62..42.54 rows=3 width=57) (actual time=0.286..0.291 rows=5 loops=1)
+                          Join Filter: (b.id = a.branch_id)
+                          Buffers: shared hit=10
+                          ->  HashAggregate  (cost=40.62..40.85 rows=15 width=32) (actual time=0.273..0.276 rows=5 loops=1)
+                                Group Key: a.practitioner_id
+                                Batches: 1  Memory Usage: 24kB
+                                Buffers: shared hit=9
+                                ->  Index Only Scan using idx_appointments_completed_branch_start_inc on appointments a  (cost=0.28..33.77 rows=914 width=24) (actual time=0.013..0.135 rows=737 loops=1)
+                                      Index Cond: ((branch_id = 4) AND (start_time >= '2026-06-30 17:00:00+00'::timestamp with time zone) AND (start_time < '2026-09-30 17:00:00+00'::timestamp with time zone))
+                                      Heap Fetches: 0
+                                      Buffers: shared hit=9
+                          ->  Materialize  (cost=0.00..1.04 rows=3 width=33) (actual time=0.002..0.002 rows=1 loops=5)
+                                Buffers: shared hit=1
+                                ->  Seq Scan on branches b  (cost=0.00..1.03 rows=3 width=33) (actual time=0.010..0.010 rows=1 loops=1)
+                                      Buffers: shared hit=1
+                    ->  Index Scan using practitioners_id_branch_id_key on practitioners p  (cost=0.14..0.37 rows=1 width=29) (actual time=0.002..0.002 rows=1 loops=5)
+                          Index Cond: (id = a.practitioner_id)
+                          Buffers: shared hit=10
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.432 ms
+Execution Time: 0.385 ms
+
+### KPI 3: Repeat Customer Rate (Branch Q1, 2026-07-01 .. 2026-09-30 Asia/Ho_Chi_Minh)
+5-Run PostgreSQL Execution Time (ms): [0.524, 0.524, 0.528, 0.521, 0.532] | Median=0.524 ms | Client+Network RTT Median=44.4 ms
+
+Aggregate  (cost=60.91..60.94 rows=1 width=36) (actual time=0.486..0.487 rows=1 loops=1)
+  Buffers: shared hit=9
+  ->  HashAggregate  (cost=38.34..46.55 rows=821 width=16) (actual time=0.349..0.432 rows=580 loops=1)
+        Group Key: a.customer_id
+        Batches: 1  Memory Usage: 105kB
+        Buffers: shared hit=9
+        ->  Index Only Scan using idx_appointments_completed_branch_start_inc on appointments a  (cost=0.28..33.77 rows=914 width=8) (actual time=0.037..0.160 rows=737 loops=1)
+              Index Cond: ((branch_id = 4) AND (start_time >= '2026-06-30 17:00:00+00'::timestamp with time zone) AND (start_time < '2026-09-30 17:00:00+00'::timestamp with time zone))
+              Heap Fetches: 0
+              Buffers: shared hit=9
+Planning Time: 0.250 ms
+Execution Time: 0.532 ms
+

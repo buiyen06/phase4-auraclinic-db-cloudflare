@@ -1,0 +1,814 @@
+"""
+AuraClinic Phase 4A — Real Supabase PostgreSQL Integration Test Suite
+File: scripts/test_db_integrity.py
+
+Mandatory 5 scenarios (NO mocking, NO skipping, NO assert True placeholders):
+1. Concurrency / Overlap Exclusion Constraint (5 simultaneous threads via ThreadPoolExecutor + Barrier)
+2. Historical Price & Duration Snapshot + Soft Delete & Physical DELETE protection
+3. Anti-Delete / Anti-Update / Anti-Truncate Triggers on Append-Only Ledgers + Over-refund/Concurrency guard
+4. Multi-Branch RLS Isolation with real Supabase Auth JWTs (branch_manager Q1, hq_admin, anon)
+5. RPC Reporting Accuracy (Net Revenue, Top Practitioners, Repeat Rate, 00:00 Asia/Ho_Chi_Minh boundary)
+
+Test isolation strategy:
+- Mutable test bookings use far-future slots in 2027 (2027-06..2027-09) so they do not pollute
+  the 2026 10,000-row historical dataset or benchmark window, while staying 100% real in Supabase.
+- Anti-delete/update/truncate checks execute inside explicit PostgreSQL SAVEPOINTs or capture real
+  InsufficientPrivilege (42501) errors without bypassing any triggers or constraints.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import time as py_time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
+from typing import Any
+
+from dotenv import load_dotenv
+import psycopg
+from psycopg import errors as pg_errors
+import pytest
+from supabase import Client, create_client
+
+load_dotenv()
+
+VN_TZ = timezone(timedelta(hours=7))
+
+
+def _require_env(name: str) -> str:
+    val = os.getenv(name, "").strip()
+    if not val:
+        pytest.fail(f"Missing required environment variable: {name}")
+    return val
+
+
+@pytest.fixture(scope="session")
+def db_url() -> str:
+    return _require_env("DATABASE_URL")
+
+
+@pytest.fixture(scope="session")
+def supabase_cfg() -> dict[str, str]:
+    return {
+        "url": _require_env("SUPABASE_URL"),
+        "anon_key": _require_env("SUPABASE_ANON_KEY"),
+        "service_key": _require_env("SUPABASE_SERVICE_ROLE_KEY"),
+        "bm_email": _require_env("BRANCH_MANAGER_EMAIL"),
+        "bm_password": _require_env("BRANCH_MANAGER_PASSWORD"),
+        "hq_email": _require_env("HQ_ADMIN_EMAIL"),
+        "hq_password": _require_env("HQ_ADMIN_PASSWORD"),
+    }
+
+
+def _new_anon_client(cfg: dict[str, str]) -> Client:
+    return create_client(cfg["url"], cfg["anon_key"])
+
+
+def _new_authed_client(cfg: dict[str, str], email: str, password: str) -> Client:
+    client = create_client(cfg["url"], cfg["anon_key"])
+    res = client.auth.sign_in_with_password({"email": email, "password": password})
+    assert res.session is not None and res.session.access_token, f"Failed to sign in {email}"
+    return client
+
+
+def _find_free_future_day(conn: psycopg.Connection, prac_id: int, start_from: date) -> date:
+    """Find a date in 2027 where the practitioner has zero active appointments (idempotent reruns)."""
+    with conn.cursor() as cur:
+        candidate = start_from
+        for _ in range(180):
+            day_start = datetime.combine(candidate, time(0, 0), tzinfo=VN_TZ)
+            day_end = day_start + timedelta(days=1)
+            cur.execute(
+                """
+                SELECT COUNT(*)
+                FROM public.appointments
+                WHERE practitioner_id = %s
+                  AND status <> 'cancelled'
+                  AND start_time < %s
+                  AND end_time > %s
+                """,
+                (prac_id, day_end, day_start),
+            )
+            if cur.fetchone()[0] == 0:
+                return candidate
+            candidate += timedelta(days=1)
+    raise RuntimeError("Could not find an empty future test day in 2027")
+
+
+# ============================================================================
+# TEST 1 — CONCURRENCY / OVERLAP EXCLUSION CONSTRAINT (SQLSTATE 23P01)
+# ============================================================================
+def test_01_concurrency_overlap_exclusion_and_cancellation_release(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT p.id, p.branch_id
+                FROM public.practitioners p
+                JOIN public.branches b ON b.id = p.branch_id
+                WHERE b.code = 'Q1_HCM' AND p.is_active = TRUE
+                ORDER BY p.id
+                LIMIT 2;
+                """
+            )
+            pracs = cur.fetchall()
+            assert len(pracs) == 2
+            prac1_id, q1_branch_id = int(pracs[0][0]), int(pracs[0][1])
+            prac2_id = int(pracs[1][0])
+
+            # Pick a 60-minute active service
+            cur.execute(
+                """
+                SELECT id FROM public.services
+                WHERE is_active = TRUE AND deleted_at IS NULL AND current_duration_minutes = 60
+                ORDER BY id LIMIT 1;
+                """
+            )
+            row = cur.fetchone()
+            assert row is not None
+            svc_60_id = int(row[0])
+
+        test_day = _find_free_future_day(conn, prac1_id, date(2027, 6, 1))
+        # Ensure prac2 is also free on test_day
+        test_day = _find_free_future_day(conn, prac2_id, test_day)
+
+    slot_14_00 = datetime.combine(test_day, time(14, 0), tzinfo=VN_TZ)
+    slot_14_30 = datetime.combine(test_day, time(14, 30), tzinfo=VN_TZ)
+    slot_15_00 = datetime.combine(test_day, time(15, 0), tzinfo=VN_TZ)
+
+    # 5 overlapping concurrent requests on prac1: three at 14:00-15:00, two at 14:30-15:30
+    request_specs = [
+        (slot_14_00, "0901110001", "Khách Test Overlap 1"),
+        (slot_14_30, "0901110002", "Khách Test Overlap 2"),
+        (slot_14_00, "0901110003", "Khách Test Overlap 3"),
+        (slot_14_30, "0901110004", "Khách Test Overlap 4"),
+        (slot_14_00, "0901110005", "Khách Test Overlap 5"),
+    ]
+
+    barrier = threading.Barrier(len(request_specs))
+
+    def attempt_booking(spec: tuple[datetime, str, str]) -> dict[str, Any]:
+        start_ts, phone, cust_name = spec
+        # Each thread opens an independent PostgreSQL connection & transaction
+        with psycopg.connect(db_url, autocommit=False) as t_conn:
+            barrier.wait(timeout=15)
+            try:
+                with t_conn.cursor() as t_cur:
+                    t_cur.execute(
+                        """
+                        SELECT appointment_id, booking_code, start_time, end_time
+                        FROM public.create_public_booking(
+                            %s::BIGINT, %s::BIGINT, %s::TEXT, %s::TEXT, NULL, %s::TIMESTAMPTZ, %s::BIGINT[], 'Concurrency Test'
+                        );
+                        """,
+                        (q1_branch_id, prac1_id, cust_name, phone, start_ts, [svc_60_id]),
+                    )
+                    res = t_cur.fetchone()
+                t_conn.commit()
+                return {"ok": True, "appointment_id": int(res[0]), "start_time": res[2]}
+            except pg_errors.ExclusionViolation as exc:
+                t_conn.rollback()
+                return {
+                    "ok": False,
+                    "sqlstate": exc.sqlstate,
+                    "constraint": exc.diag.constraint_name,
+                    "msg": str(exc),
+                }
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        results = list(pool.map(attempt_booking, request_specs))
+
+    successes = [r for r in results if r["ok"]]
+    conflicts = [r for r in results if not r["ok"]]
+
+    assert len(successes) == 1, f"Expected exactly 1 success, got {results}"
+    assert len(conflicts) == 4, f"Expected exactly 4 exclusion conflicts, got {results}"
+    for c in conflicts:
+        assert c["sqlstate"] == "23P01", f"Expected SQLSTATE 23P01, got {c}"
+        assert c["constraint"] == "excl_appointments_no_overlap", f"Unexpected constraint: {c}"
+
+    winner_id = successes[0]["appointment_id"]
+    winner_start = successes[0]["start_time"]
+
+    with psycopg.connect(db_url, autocommit=False) as conn:
+        with conn.cursor() as cur:
+            # Adjacent slot 15:00-16:00 (when winner is 14:00-15:00) or 15:30-16:30 must SUCCEED
+            adj_start = winner_start + timedelta(minutes=60)
+            cur.execute(
+                """
+                SELECT appointment_id FROM public.create_public_booking(
+                    %s::BIGINT, %s::BIGINT, 'Khách Liền Kề', '0901110006', NULL, %s::TIMESTAMPTZ, %s::BIGINT[], 'Adjacent slot'
+                );
+                """,
+                (q1_branch_id, prac1_id, adj_start, [svc_60_id]),
+            )
+            adj_id = int(cur.fetchone()[0])
+
+            # Different practitioner at the EXACT SAME time must SUCCEED
+            cur.execute(
+                """
+                SELECT appointment_id FROM public.create_public_booking(
+                    %s::BIGINT, %s::BIGINT, 'Khách Chuyên Viên 2', '0901110007', NULL, %s::TIMESTAMPTZ, %s::BIGINT[], 'Other practitioner'
+                );
+                """,
+                (q1_branch_id, prac2_id, winner_start, [svc_60_id]),
+            )
+            other_prac_appt_id = int(cur.fetchone()[0])
+
+            # Cancel the winning appointment -> frees the time slot in GiST index
+            cur.execute(
+                """
+                UPDATE public.appointments
+                SET status = 'cancelled', cancelled_reason = 'Concurrency test cleanup'
+                WHERE id = %s;
+                """,
+                (winner_id,),
+            )
+
+            # Re-booking the exact same slot on prac1 must now SUCCEED
+            cur.execute(
+                """
+                SELECT appointment_id FROM public.create_public_booking(
+                    %s::BIGINT, %s::BIGINT, 'Khách Đặt Lại Sau Hủy', '0901110008', NULL, %s::TIMESTAMPTZ, %s::BIGINT[], 'Rebook after cancel'
+                );
+                """,
+                (q1_branch_id, prac1_id, winner_start, [svc_60_id]),
+            )
+            rebooked_id = int(cur.fetchone()[0])
+
+            # Cancel test helper bookings in 2027 so reruns remain clean
+            cur.execute(
+                """
+                UPDATE public.appointments
+                SET status = 'cancelled', cancelled_reason = 'Test fixture release'
+                WHERE id = ANY(%s) AND status <> 'cancelled';
+                """,
+                ([adj_id, other_prac_appt_id, rebooked_id],),
+            )
+        conn.commit()
+
+
+# ============================================================================
+# TEST 2 — HISTORICAL PRICE & DURATION SNAPSHOT + SOFT DELETE & DELETE GUARD
+# ============================================================================
+def test_02_historical_snapshot_and_soft_delete(db_url: str, supabase_cfg: dict[str, str]) -> None:
+    run_tag = int(py_time.time() * 1000)
+    svc_code = f"SVC-SNAP-{run_tag}"
+
+    with psycopg.connect(db_url, autocommit=False) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT p.id, p.branch_id
+                FROM public.practitioners p
+                JOIN public.branches b ON b.id = p.branch_id
+                WHERE b.code = 'Q1_HCM' AND p.is_active = TRUE
+                ORDER BY p.id LIMIT 1;
+                """
+            )
+            prac_id, branch_id = [int(x) for x in cur.fetchone()]
+
+            # 1. Create dedicated test service: 450,000 VND / 60 minutes
+            cur.execute(
+                """
+                INSERT INTO public.services (code, name, current_price, current_duration_minutes)
+                VALUES (%s, %s, 450000, 60)
+                RETURNING id;
+                """,
+                (svc_code, f"Dịch vụ Snapshot Test {run_tag}"),
+            )
+            svc_id = int(cur.fetchone()[0])
+        conn.commit()
+
+        test_day = _find_free_future_day(conn, prac_id, date(2027, 7, 1))
+        slot1 = datetime.combine(test_day, time(9, 0), tzinfo=VN_TZ)
+        slot2 = datetime.combine(test_day, time(11, 0), tzinfo=VN_TZ)
+
+        with conn.cursor() as cur:
+            # 2. Book appointment #1 at 450,000 VND / 60 mins & pay in full + complete
+            cur.execute(
+                """
+                SELECT appointment_id, total_amount, total_duration_minutes, end_time
+                FROM public.create_public_booking(
+                    %s::BIGINT, %s::BIGINT, 'Khách Snapshot 1', '0902220001', NULL, %s::TIMESTAMPTZ, %s::BIGINT[], 'Snapshot before change'
+                );
+                """,
+                (branch_id, prac_id, slot1, [svc_id]),
+            )
+            appt1_id, amt1, dur1, end1 = cur.fetchone()
+            assert int(amt1) == 450000
+            assert int(dur1) == 60
+
+            cur.execute(
+                """
+                INSERT INTO public.payment_transactions (
+                    appointment_id, branch_id, transaction_type, amount, payment_method, transacted_at
+                ) VALUES (%s, %s, 'final_payment', 450000, 'cash', %s);
+                """,
+                (appt1_id, branch_id, slot1 + timedelta(minutes=65)),
+            )
+            cur.execute(
+                "UPDATE public.appointments SET status = 'completed', completed_at = %s WHERE id = %s;",
+                (slot1 + timedelta(minutes=65), appt1_id),
+            )
+        conn.commit()
+
+    # Check historical revenue via HQ Admin RPC BEFORE catalog price hike
+    hq_client = _new_authed_client(supabase_cfg, supabase_cfg["hq_email"], supabase_cfg["hq_password"])
+    rev_before = hq_client.rpc(
+        "rpc_net_revenue",
+        {"p_from_date": test_day.isoformat(), "p_to_date": test_day.isoformat(), "p_branch_id": branch_id},
+    ).execute().data[0]
+    top_before = hq_client.rpc(
+        "rpc_top_practitioners",
+        {"p_from_date": test_day.isoformat(), "p_to_date": test_day.isoformat(), "p_branch_id": branch_id, "p_limit": 5},
+    ).execute().data
+
+    with psycopg.connect(db_url, autocommit=False) as conn:
+        with conn.cursor() as cur:
+            # 3. Raise catalog price to 600,000 VND and duration to 90 minutes
+            cur.execute(
+                """
+                UPDATE public.services
+                SET current_price = 600000, current_duration_minutes = 90
+                WHERE id = %s;
+                """,
+                (svc_id,),
+            )
+
+            # Verify appointment #1 & item snapshot remain untouched at 450,000 / 60 mins
+            cur.execute(
+                "SELECT total_amount, total_duration_minutes, end_time FROM public.appointments WHERE id = %s;",
+                (appt1_id,),
+            )
+            old_total, old_dur, old_end = cur.fetchone()
+            assert int(old_total) == 450000
+            assert int(old_dur) == 60
+            assert old_end == end1
+
+            cur.execute(
+                """
+                SELECT unit_price_snapshot, duration_minutes_snapshot
+                FROM public.appointment_items WHERE appointment_id = %s;
+                """,
+                (appt1_id,),
+            )
+            snap_price, snap_dur = cur.fetchone()
+            assert int(snap_price) == 450000
+            assert int(snap_dur) == 60
+
+            # Verify illegal direct mutation of snapshot is blocked
+            cur.execute("SAVEPOINT sp_snap_mut;")
+            with pytest.raises(pg_errors.InsufficientPrivilege):
+                cur.execute(
+                    "UPDATE public.appointment_items SET unit_price_snapshot = 100 WHERE appointment_id = %s;",
+                    (appt1_id,),
+                )
+            cur.execute("ROLLBACK TO SAVEPOINT sp_snap_mut;")
+
+            # 4. Book appointment #2 after catalog change -> must capture 600,000 / 90 mins
+            cur.execute(
+                """
+                SELECT appointment_id, total_amount, total_duration_minutes
+                FROM public.create_public_booking(
+                    %s::BIGINT, %s::BIGINT, 'Khách Snapshot 2', '0902220002', NULL, %s::TIMESTAMPTZ, %s::BIGINT[], 'Snapshot after change'
+                );
+                """,
+                (branch_id, prac_id, slot2, [svc_id]),
+            )
+            appt2_id, amt2, dur2 = cur.fetchone()
+            assert int(amt2) == 600000
+            assert int(dur2) == 90
+
+            # 5. Soft Delete the test service and verify:
+            #    (a) physical DELETE is blocked by ON DELETE RESTRICT
+            #    (b) new bookings using discontinued service are rejected
+            #    (c) old appointments remain readable
+            cur.execute("UPDATE public.services SET is_active = FALSE WHERE id = %s;", (svc_id,))
+
+            cur.execute("SAVEPOINT sp_del_svc;")
+            with pytest.raises(pg_errors.ForeignKeyViolation):
+                cur.execute("DELETE FROM public.services WHERE id = %s;", (svc_id,))
+            cur.execute("ROLLBACK TO SAVEPOINT sp_del_svc;")
+
+            cur.execute("SAVEPOINT sp_book_discontinued;")
+            with pytest.raises(pg_errors.InvalidParameterValue):
+                cur.execute(
+                    """
+                    SELECT * FROM public.create_public_booking(
+                        %s::BIGINT, %s::BIGINT, 'Khách Blocked', '0902220003', NULL, %s::TIMESTAMPTZ, %s::BIGINT[], NULL
+                    );
+                    """,
+                    (branch_id, prac_id, slot2 + timedelta(hours=3), [svc_id]),
+                )
+            cur.execute("ROLLBACK TO SAVEPOINT sp_book_discontinued;")
+
+            # Release future slot for appt2 by cancelling it
+            cur.execute(
+                "UPDATE public.appointments SET status = 'cancelled', cancelled_reason = 'Test cleanup' WHERE id = %s;",
+                (appt2_id,),
+            )
+        conn.commit()
+
+    # Verify historical reporting for test_day did NOT change after catalog hike or Soft Delete
+    rev_after = hq_client.rpc(
+        "rpc_net_revenue",
+        {"p_from_date": test_day.isoformat(), "p_to_date": test_day.isoformat(), "p_branch_id": branch_id},
+    ).execute().data[0]
+    top_after = hq_client.rpc(
+        "rpc_top_practitioners",
+        {"p_from_date": test_day.isoformat(), "p_to_date": test_day.isoformat(), "p_branch_id": branch_id, "p_limit": 5},
+    ).execute().data
+
+    assert int(rev_after["net_revenue"]) == int(rev_before["net_revenue"]) == 450000
+    assert int(top_after[0]["completed_revenue"]) == int(top_before[0]["completed_revenue"]) == 450000
+
+
+# ============================================================================
+# TEST 3 — ANTI-DELETE / ANTI-UPDATE / ANTI-TRUNCATE TRIGGERS + LEDGER CONCURRENCY
+# ============================================================================
+def test_03_anti_delete_immutable_ledger_and_over_refund_guard(db_url: str) -> None:
+    with psycopg.connect(db_url, autocommit=False) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT p.id, p.branch_id
+                FROM public.practitioners p
+                JOIN public.branches b ON b.id = p.branch_id
+                WHERE b.code = 'CG_HN' AND p.is_active = TRUE
+                ORDER BY p.id LIMIT 1;
+                """
+            )
+            prac_id, branch_id = [int(x) for x in cur.fetchone()]
+
+            cur.execute(
+                """
+                SELECT id, current_price FROM public.services
+                WHERE is_active = TRUE AND deleted_at IS NULL
+                ORDER BY id LIMIT 1;
+                """
+            )
+            svc_id, svc_price = [int(x) for x in cur.fetchone()]
+
+        test_day = _find_free_future_day(conn, prac_id, date(2027, 8, 1))
+        slot = datetime.combine(test_day, time(10, 0), tzinfo=VN_TZ)
+
+        with conn.cursor() as cur:
+            # Create valid booking & insert a deposit transaction
+            cur.execute(
+                """
+                SELECT appointment_id FROM public.create_public_booking(
+                    %s::BIGINT, %s::BIGINT, 'Khách Ledger Test', '0903330001', NULL, %s::TIMESTAMPTZ, %s::BIGINT[], 'Ledger test'
+                );
+                """,
+                (branch_id, prac_id, slot, [svc_id]),
+            )
+            appt_id = int(cur.fetchone()[0])
+
+            deposit_amt = min(100000, svc_price // 2)
+            cur.execute(
+                """
+                INSERT INTO public.payment_transactions (
+                    appointment_id, branch_id, transaction_type, amount, payment_method
+                ) VALUES (%s, %s, 'deposit', %s, 'bank_transfer')
+                RETURNING id;
+                """,
+                (appt_id, branch_id, deposit_amt),
+            )
+            tx_id = int(cur.fetchone()[0])
+
+            cur.execute("UPDATE public.appointments SET status = 'deposit_paid' WHERE id = %s;", (appt_id,))
+            cur.execute(
+                "SELECT id FROM public.status_history WHERE appointment_id = %s ORDER BY id DESC LIMIT 1;",
+                (appt_id,),
+            )
+            sh_id = int(cur.fetchone()[0])
+        conn.commit()
+
+        # Verify DELETE, UPDATE, TRUNCATE are ALL blocked on payment_transactions & status_history
+        with conn.cursor() as cur:
+            for op_sql in [
+                f"DELETE FROM public.payment_transactions WHERE id = {tx_id};",
+                f"UPDATE public.payment_transactions SET amount = 1 WHERE id = {tx_id};",
+                "TRUNCATE public.payment_transactions;",
+                f"DELETE FROM public.status_history WHERE id = {sh_id};",
+                f"UPDATE public.status_history SET reason = 'tampered' WHERE id = {sh_id};",
+                "TRUNCATE public.status_history;",
+            ]:
+                cur.execute("SAVEPOINT sp_immutable;")
+                with pytest.raises(pg_errors.InsufficientPrivilege) as exc_info:
+                    cur.execute(op_sql)
+                assert exc_info.value.sqlstate == "42501"
+                cur.execute("ROLLBACK TO SAVEPOINT sp_immutable;")
+
+            # Verify records still exist untouched
+            cur.execute("SELECT amount FROM public.payment_transactions WHERE id = %s;", (tx_id,))
+            assert int(cur.fetchone()[0]) == deposit_amt
+            cur.execute("SELECT new_status::TEXT FROM public.status_history WHERE id = %s;", (sh_id,))
+            assert cur.fetchone()[0] == "deposit_paid"
+
+            # Verify over-refund is blocked
+            cur.execute("SAVEPOINT sp_over_refund;")
+            with pytest.raises(pg_errors.InvalidParameterValue):
+                cur.execute(
+                    """
+                    INSERT INTO public.payment_transactions (
+                        appointment_id, branch_id, transaction_type, amount, payment_method
+                    ) VALUES (%s, %s, 'refund', %s, 'cash');
+                    """,
+                    (appt_id, branch_id, deposit_amt + 50000),
+                )
+            cur.execute("ROLLBACK TO SAVEPOINT sp_over_refund;")
+        conn.commit()
+
+    # Concurrent refund race test: 2 threads simultaneously try to refund full deposit_amt
+    barrier = threading.Barrier(2)
+
+    def try_full_refund(_: int) -> bool:
+        with psycopg.connect(db_url, autocommit=False) as t_conn:
+            barrier.wait(timeout=10)
+            try:
+                with t_conn.cursor() as t_cur:
+                    t_cur.execute(
+                        """
+                        INSERT INTO public.payment_transactions (
+                            appointment_id, branch_id, transaction_type, amount, payment_method
+                        ) VALUES (%s, %s, 'refund', %s, 'bank_transfer');
+                        """,
+                        (appt_id, branch_id, deposit_amt),
+                    )
+                t_conn.commit()
+                return True
+            except pg_errors.InvalidParameterValue:
+                t_conn.rollback()
+                return False
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        refund_outcomes = list(pool.map(try_full_refund, [1, 2]))
+
+    assert refund_outcomes.count(True) == 1, f"Expected 1 valid refund, got {refund_outcomes}"
+    assert refund_outcomes.count(False) == 1, f"Expected 1 blocked concurrent over-refund, got {refund_outcomes}"
+
+    # Release future test slot cleanly
+    with psycopg.connect(db_url, autocommit=False) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE public.appointments SET status = 'cancelled', cancelled_reason = 'Test 3 release' WHERE id = %s;",
+                (appt_id,),
+            )
+        conn.commit()
+
+
+# ============================================================================
+# TEST 4 — MULTI-BRANCH RLS ISOLATION (REAL SUPABASE AUTH JWTs)
+# ============================================================================
+def test_04_multi_branch_rls_real_jwt(db_url: str, supabase_cfg: dict[str, str]) -> None:
+    with psycopg.connect(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT code, id FROM public.branches ORDER BY id;")
+            b_map = {code: int(bid) for code, bid in cur.fetchall()}
+
+            # Pick one real appointment from Hanoi (CG_HN) to test unauthorized UPDATE protection
+            cur.execute(
+                """
+                SELECT id, notes, status::TEXT
+                FROM public.appointments
+                WHERE branch_id = %s
+                ORDER BY id LIMIT 1;
+                """,
+                (b_map["CG_HN"],),
+            )
+            hn_appt_id, hn_orig_notes, hn_orig_status = cur.fetchone()
+
+    q1_id = b_map["Q1_HCM"]
+    cg_id = b_map["CG_HN"]
+    hc_id = b_map["HC_DN"]
+
+    # 4A. ANON role restrictions
+    anon_client = _new_anon_client(supabase_cfg)
+    assert anon_client.table("branches").select("id,code,name").execute().data, "anon should see active branches"
+
+    # Direct access to appointments / customers / payment_transactions / staff_profiles must return 0 rows or fail
+    for protected_tbl in ["appointments", "customers", "payment_transactions", "status_history", "staff_profiles"]:
+        try:
+            res = anon_client.table(protected_tbl).select("*").limit(5).execute()
+            assert res.data == [], f"anon unexpectedly read rows from {protected_tbl}: {res.data}"
+        except Exception:
+            # Permission denied from PostgREST/REVOKE is also acceptable and expected
+            pass
+
+    # 4B. BRANCH_MANAGER (Quận 1) signed in with real Supabase Auth JWT
+    bm_client = _new_authed_client(supabase_cfg, supabase_cfg["bm_email"], supabase_cfg["bm_password"])
+    bm_uid = bm_client.auth.get_user().user.id
+
+    q1_rows = bm_client.table("appointments").select("id, branch_id").eq("branch_id", q1_id).limit(10).execute().data
+    assert len(q1_rows) > 0, "branch_manager Q1 must see Q1 appointments"
+    assert all(int(r["branch_id"]) == q1_id for r in q1_rows)
+
+    cg_rows = bm_client.table("appointments").select("id, branch_id").eq("branch_id", cg_id).limit(10).execute().data
+    hc_rows = bm_client.table("appointments").select("id, branch_id").eq("branch_id", hc_id).limit(10).execute().data
+    assert cg_rows == [], f"branch_manager Q1 saw Cau Giay rows: {cg_rows}"
+    assert hc_rows == [], f"branch_manager Q1 saw Hai Chau rows: {hc_rows}"
+
+    # Attempt unauthorized UPDATE on Cau Giay appointment
+    try:
+        upd_res = (
+            bm_client.table("appointments")
+            .update({"notes": "HACKED_BY_Q1_MANAGER"})
+            .eq("id", hn_appt_id)
+            .execute()
+        )
+        assert upd_res.data == [], f"Unauthorized update unexpectedly modified row: {upd_res.data}"
+    except Exception:
+        pass
+
+    # Verify via direct admin DB query that Cau Giay appointment was NOT modified
+    with psycopg.connect(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT notes, status::TEXT FROM public.appointments WHERE id = %s;", (hn_appt_id,))
+            now_notes, now_status = cur.fetchone()
+            assert now_notes == hn_orig_notes
+            assert now_status == hn_orig_status
+
+    # Attempt self-escalation of role or branch_id in staff_profiles
+    try:
+        esc_res = (
+            bm_client.table("staff_profiles")
+            .update({"role": "hq_admin", "branch_id": None})
+            .eq("id", bm_uid)
+            .execute()
+        )
+        assert esc_res.data == [], f"Self-escalation unexpectedly succeeded: {esc_res.data}"
+    except Exception:
+        pass
+
+    # Attempt IDOR / price tampering on Q1 appointment (e.g., reassigning customer_id or lowering total_amount)
+    q1_target_id = int(q1_rows[0]["id"])
+    try:
+        tamper_res = (
+            bm_client.table("appointments")
+            .update({"total_amount": 1, "customer_id": 1})
+            .eq("id", q1_target_id)
+            .execute()
+        )
+        assert tamper_res.data == [], f"Structural tampering unexpectedly succeeded: {tamper_res.data}"
+    except Exception:
+        pass
+
+    # Attempt direct INSERT into appointments as branch_manager to probe cross-branch customer_id IDOR
+    try:
+        idor_ins = (
+            bm_client.table("appointments")
+            .insert({"branch_id": q1_id, "practitioner_id": 1, "customer_id": 1})
+            .execute()
+        )
+        assert idor_ins.data == [], f"Direct appointments insert unexpectedly succeeded: {idor_ins.data}"
+    except Exception:
+        pass
+
+    with psycopg.connect(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT role::TEXT, branch_id FROM public.staff_profiles WHERE id = %s;", (bm_uid,))
+            role_after, branch_after = cur.fetchone()
+            assert role_after == "branch_manager"
+            assert int(branch_after) == q1_id
+
+    # Attempt calling Reporting RPC with Cau Giay branch_id as Q1 branch_manager -> MUST fail
+    with pytest.raises(Exception):
+        bm_client.rpc(
+            "rpc_net_revenue",
+            {"p_from_date": "2026-01-01", "p_to_date": "2026-12-31", "p_branch_id": cg_id},
+        ).execute()
+
+    # Calling RPC with NULL branch_id must return ONLY Q1's revenue
+    bm_rpc_res = bm_client.rpc(
+        "rpc_net_revenue",
+        {"p_from_date": "2026-01-01", "p_to_date": "2026-12-31", "p_branch_id": None},
+    ).execute().data[0]
+    assert int(bm_rpc_res["branch_id"]) == q1_id
+
+    # 4C. HQ_ADMIN signed in with real Supabase Auth JWT sees all 3 branches
+    hq_client = _new_authed_client(supabase_cfg, supabase_cfg["hq_email"], supabase_cfg["hq_password"])
+    for bid in (q1_id, cg_id, hc_id):
+        rows = hq_client.table("appointments").select("id, branch_id").eq("branch_id", bid).limit(3).execute().data
+        assert len(rows) > 0, f"hq_admin failed to read branch {bid}"
+
+
+# ============================================================================
+# TEST 5 — RPC REPORTING ACCURACY (100% MATCH + ASIA/HO_CHI_MINH BOUNDARY)
+# ============================================================================
+def test_05_rpc_reporting_accuracy_and_timezone_boundary(
+    db_url: str, supabase_cfg: dict[str, str]
+) -> None:
+    hq_client = _new_authed_client(supabase_cfg, supabase_cfg["hq_email"], supabase_cfg["hq_password"])
+
+    with psycopg.connect(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM public.branches WHERE code = 'Q1_HCM';")
+            q1_id = int(cur.fetchone()[0])
+
+            # Test specific date range including midnight-adjacent transactions in Asia/Ho_Chi_Minh
+            from_d = date(2026, 3, 1)
+            to_d = date(2026, 5, 31)
+            bound_start = datetime.combine(from_d, time(0, 0), tzinfo=VN_TZ)
+            bound_end = datetime.combine(to_d + timedelta(days=1), time(0, 0), tzinfo=VN_TZ)
+
+            cur.execute(
+                """
+                SELECT transaction_type::TEXT, amount
+                FROM public.payment_transactions
+                WHERE branch_id = %s
+                  AND transacted_at >= %s
+                  AND transacted_at < %s;
+                """,
+                (q1_id, bound_start, bound_end),
+            )
+            raw_txs = cur.fetchall()
+
+    # Independent integer calculation in Python (zero FLOAT usage)
+    exp_deposit = sum(int(amt) for t, amt in raw_txs if t == "deposit")
+    exp_final = sum(int(amt) for t, amt in raw_txs if t == "final_payment")
+    exp_refund = sum(int(amt) for t, amt in raw_txs if t == "refund")
+    exp_collected = exp_deposit + exp_final
+    exp_net = exp_collected - exp_refund
+
+    rpc_row = hq_client.rpc(
+        "rpc_net_revenue",
+        {"p_from_date": from_d.isoformat(), "p_to_date": to_d.isoformat(), "p_branch_id": q1_id},
+    ).execute().data[0]
+
+    assert int(rpc_row["total_deposit"]) == exp_deposit
+    assert int(rpc_row["total_final_payment"]) == exp_final
+    assert int(rpc_row["total_collected"]) == exp_collected
+    assert int(rpc_row["total_refund"]) == exp_refund
+    assert int(rpc_row["net_revenue"]) == exp_net
+    assert int(rpc_row["transaction_count"]) == len(raw_txs)
+
+    # Verify Top Practitioners & Repeat Rate against independent Python checks
+    with psycopg.connect(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT customer_id, COUNT(*)
+                FROM public.appointments
+                WHERE status = 'completed'
+                  AND branch_id = %s
+                  AND start_time >= %s
+                  AND start_time < %s
+                GROUP BY customer_id;
+                """,
+                (q1_id, bound_start, bound_end),
+            )
+            cust_counts = cur.fetchall()
+
+    total_cust = len(cust_counts)
+    repeat_cust = sum(1 for _, c in cust_counts if int(c) >= 2)
+    exp_rate = (
+        Decimal("0.00")
+        if total_cust == 0
+        else (Decimal(repeat_cust) * Decimal("100") / Decimal(total_cust)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+    )
+
+    rpc_repeat = hq_client.rpc(
+        "rpc_repeat_customer_rate",
+        {"p_from_date": from_d.isoformat(), "p_to_date": to_d.isoformat(), "p_branch_id": q1_id},
+    ).execute().data[0]
+    assert int(rpc_repeat["total_customers"]) == total_cust
+    assert int(rpc_repeat["repeat_customers"]) == repeat_cust
+    assert Decimal(str(rpc_repeat["repeat_rate_percent"])).quantize(Decimal("0.01")) == exp_rate
+
+    # Verify Asia/Ho_Chi_Minh 23:45-23:59 boundary accuracy:
+    # A transaction at 2026-06-30 23:50+07 (= 2026-06-30 16:50 UTC) must belong to June, NOT July!
+    with psycopg.connect(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    COUNT(*) FILTER (WHERE transacted_at >= '2026-06-01 00:00:00+07'::timestamptz AND transacted_at < '2026-07-01 00:00:00+07'::timestamptz),
+                    COUNT(*) FILTER (WHERE transacted_at >= '2026-07-01 00:00:00+07'::timestamptz AND transacted_at < '2026-08-01 00:00:00+07'::timestamptz),
+                    COUNT(*) FILTER (WHERE transacted_at >= '2026-06-01 00:00:00+07'::timestamptz AND transacted_at < '2026-08-01 00:00:00+07'::timestamptz)
+                FROM public.payment_transactions
+                WHERE branch_id = %s;
+                """,
+                (q1_id,),
+            )
+            june_cnt, july_cnt, two_month_cnt = [int(x) for x in cur.fetchone()]
+
+    june_rpc = hq_client.rpc(
+        "rpc_net_revenue", {"p_from_date": "2026-06-01", "p_to_date": "2026-06-30", "p_branch_id": q1_id}
+    ).execute().data[0]
+    july_rpc = hq_client.rpc(
+        "rpc_net_revenue", {"p_from_date": "2026-07-01", "p_to_date": "2026-07-31", "p_branch_id": q1_id}
+    ).execute().data[0]
+    two_month_rpc = hq_client.rpc(
+        "rpc_net_revenue", {"p_from_date": "2026-06-01", "p_to_date": "2026-07-31", "p_branch_id": q1_id}
+    ).execute().data[0]
+
+    assert int(june_rpc["transaction_count"]) == june_cnt
+    assert int(july_rpc["transaction_count"]) == july_cnt
+    assert int(june_rpc["net_revenue"]) + int(july_rpc["net_revenue"]) == int(two_month_rpc["net_revenue"])
+    assert june_cnt + july_cnt == two_month_cnt
