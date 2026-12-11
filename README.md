@@ -1,10 +1,5 @@
 # AuraClinic — Phase 4A: Database Engineering & Performance Optimization
 
-> **Trạng thái hiện tại:** `HOÀN TẤT PHASE 4A — READY FOR MENTOR REVIEW (ĐÃ SEED 10.000 DÒNG THẬT, PASS 5/5 PYTEST, BENCHMARK < 1MS, ĐẦY ĐỦ BẰNG CHỨNG & BÀI BẢO VỆ)`  
-> *(Tuyệt đối chưa triển khai Phase 4B Frontend / Cloudflare Workers cho đến khi Mentor chấm Phase 4A đạt PASS.)*
-
----
-
 ## 1. Giới thiệu dự án & Mục tiêu Phase 4A
 **AuraClinic** là hệ thống quản lý chuỗi phòng khám chăm sóc sức khỏe và trị liệu đa chi nhánh (Quận 1 — TP.HCM, Cầu Giấy — Hà Nội, Hải Châu — Đà Nẵng).
 
