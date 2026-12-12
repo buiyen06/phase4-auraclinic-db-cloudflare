@@ -14,12 +14,12 @@ Phase 4A quản lý lịch hẹn nhiều dịch vụ tại ba chi nhánh. Postgr
 
 ## Kết quả đã ghi nhận
 
-Bằng chứng ngày 12/12/2026 thuộc phiên bản [f6a5ab0](https://github.com/buiyen06/phase4-auraclinic-db-cloudflare/tree/f6a5ab076cf7bb17e1445ed8360031cb9f2006a7). Tập năm 2026 gồm 3 chi nhánh, 15 chuyên viên trong danh mục, 18 dịch vụ được sử dụng, 3.000 khách và 10.000 lịch. Tính cả dữ liệu thử cũ, cơ sở dữ liệu có 19 dịch vụ, 3.007 khách và 10.007 lịch.
+Số liệu KPI và hiệu năng ngày 12/12/2026 thuộc phiên bản [f6a5ab0](https://github.com/buiyen06/phase4-auraclinic-db-cloudflare/tree/f6a5ab076cf7bb17e1445ed8360031cb9f2006a7). Tập năm 2026 gồm 3 chi nhánh, 15 chuyên viên trong danh mục, 18 dịch vụ được sử dụng, 3.000 khách và 10.000 lịch. Tính cả dữ liệu thử cũ, cơ sở dữ liệu có 19 dịch vụ, 3.007 khách và 10.007 lịch.
 
 | Phép kiểm | Kết quả |
 |---|---|
 | [Dữ liệu](docs/seed_summary.md) | 18 kiểm tra không ghi nhận vi phạm theo quy tắc đối soát. Nhật ký gốc có 5.253 mốc đi lùi, được đối chiếu qua `status_timeline.effective_at`. |
-| [Pytest](docs/pytest_results.txt) | 5 bài đạt, 8 cảnh báo thư viện trong bản lưu |
+| [Pytest](docs/pytest_results.txt) | 6 bài đạt, 8 cảnh báo thư viện trong bản lưu |
 | [KPI](docs/KPI_VERIFICATION.md) | 84 đối chiếu khớp. Năm 2026 thực thu 5.349.290.000 đồng, tỷ lệ quay lại 66,45%. |
 | [Trước](docs/explain_before.txt) và [sau tối ưu](docs/explain_after.txt) | Quận 1 quý III/2026, trung vị truy vấn doanh thu trên bản sao 10.000 lịch giảm từ 2,023 xuống 0,594 ms. RPC trên dữ liệu hiện hành đạt 1,329 ms. |
 
@@ -41,4 +41,4 @@ Các script đối soát và benchmark ghi lại tệp kết quả trong `docs/`
 
 ## Giới hạn nghiệm thu
 
-Bằng chứng hiện có ghi nhận việc chạy lại DDL trong schema cô lập trên dự án hiện hữu. Việc cài đặt nguyên bản migration 001 trên một dự án Supabase Free mới chưa được xác minh. [Bảng nghiệm thu](.company/ACCEPTANCE_CHECKLIST.md) ghi nhận các điều kiện còn mở, bao gồm quy tắc thanh toán đủ một lần khi chưa đặt cọc.
+Bằng chứng hiện có ghi nhận việc chạy lại DDL trong schema cô lập trên dự án hiện hữu. Việc cài đặt nguyên bản migration 001 trên một dự án Supabase Free mới chưa được xác minh. [Bảng nghiệm thu](.company/ACCEPTANCE_CHECKLIST.md) ghi nhận các điều kiện còn mở. [Kiểm tra trước và sau 003](docs/phase4a_verification.txt) xác nhận thanh toán cuối cần cọc trước. Nhật ký cũ vẫn giữ 2.506 trường hợp chuyển thẳng. Seed mới tạo cọc cho từng lịch hoàn thành nên số bút toán khi cài mới có thể khác mẫu đo đã công bố.

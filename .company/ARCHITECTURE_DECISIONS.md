@@ -8,7 +8,7 @@
 | ADR-004 | Loại trừ giao giờ bằng GiST | Hai lịch có giờ bắt đầu khác nhau vẫn có thể giao nhau. Khóa theo chuyên viên trong 002 giảm nguy cơ deadlock, đổi lại các giao dịch cùng chuyên viên phải chờ nhau. |
 | ADR-005 | FK ghép với chi nhánh | Ràng buộc chuyên viên với lịch và lịch với sổ cái, lịch sử. Cột chi nhánh lặp lại được kiểm soát bằng FK. |
 | ADR-006 | Xác định quyền qua hồ sơ nhân sự | RLS tra cứu theo danh tính Auth. 002 giới hạn chỉnh sửa trực tiếp trên lịch ở cột ghi chú. |
-| ADR-007 | Thu đủ một lần có thể hoàn thành lịch | Khác với cách đọc yêu cầu phải qua cọc ở trang 2. [Tiêu chí 13](REQUIREMENTS.md) còn mở. |
+| ADR-007 | Bắt buộc cọc trước khi tất toán | Từ 003, bút toán cuối yêu cầu trạng thái deposit_paid và phải thu đúng số dư. Có thể hủy trước khi cọc. |
 | ADR-008 | Giữ nguyên thời gian gốc trong lịch sử | View đối chiếu giao dịch cọc cung cấp mốc nghiệp vụ. Dữ liệu gốc vẫn có 5.253 mốc đi lùi. |
 
 [Hồ sơ thiết kế](../DB_ARCHITECTURE.md) mô tả cơ chế thực thi và số liệu liên quan.

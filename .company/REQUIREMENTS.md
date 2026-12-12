@@ -2,7 +2,7 @@
 
 Nguồn là PDF *Phase 4 — Thiết Kế Database Thực Chiến (Supabase) & Triển Khai Cloudflare Workers*, 7 trang. Trang 1 và 3 xác định thứ tự hai chặng, trang 2–3 mô tả nghiệp vụ, trang 4–5 quy định đầu ra và trang 6 quy định nộp bài. Phần 4B từ trang 6 và trang 7 nằm ngoài phạm vi.
 
-Bảng tách yêu cầu thành 40 tiêu chí kiểm tra, gộp các ý lặp giữa phần nghiệp vụ và kỹ thuật. Số lượng tiêu chí dùng để theo dõi mức độ đáp ứng. Phiên bản đối chiếu là [f6a5ab0][g]. Kết quả là **36 PASS, 1 PARTIAL, 0 FAIL, 3 NOT VERIFIED**.
+Bảng tách yêu cầu thành 40 tiêu chí kiểm tra, gộp các ý lặp giữa phần nghiệp vụ và kỹ thuật. Số lượng tiêu chí dùng để theo dõi mức độ đáp ứng. Bằng chứng nền thuộc [f6a5ab0][g]. Quy tắc cọc và kiểm thử hồi quy được cập nhật theo 003. Kết quả là **37 PASS, 0 PARTIAL, 0 FAIL, 3 NOT VERIFIED**.
 
 - **PASS** có triển khai và bằng chứng phù hợp với phạm vi nêu trong dòng.
 - **PARTIAL** đã triển khai nhưng còn khác biệt cần quyết định.
@@ -13,7 +13,7 @@ Bảng tách yêu cầu thành 40 tiêu chí kiểm tra, gộp các ý lặp gi�
 |---|---|---|---|
 | 01 · Tr. 1, 3–4 · Giới hạn ở Database Engineering, chưa triển khai ứng dụng | [Cây tệp](../README.md) và phạm vi trong [kiến trúc][a] | PASS | — |
 | 02 · Tr. 4 · Repository riêng, tên chữ thường không dấu | [Repository][g] trên nhánh `main` | PASS | — |
-| 03 · Tr. 4 · Migration đúng đường dẫn, chạy nguyên bản trên Supabase Free mới | [001][m1] có trong kho. [Môi trường kiểm thử][i] thay schema và dùng lại extension đã cài. | NOT VERIFIED | Thiếu nhật ký chạy nguyên bản từ đầu đến cuối trên project Free mới. Cần lưu kết quả của 001 riêng, sau đó mới áp dụng 002. |
+| 03 · Tr. 4 · Migration đúng đường dẫn, chạy nguyên bản trên Supabase Free mới | [001][m1] được [kiểm tra riêng](../docs/phase4a_verification.txt) trong schema trống, dùng lại Auth và extension. | NOT VERIFIED | Thiếu lần chạy nguyên bản trên dự án Free mới. Bản cài cũ khác năm vị trí NULLIF. |
 | 04 · Tr. 2, 4 · Tối thiểu 6–8 bảng và phân tách theo nghiệp vụ | [Từ điển][d] và [ERD][a] có 10 bảng, trong đó có bảng nối. Mục 5 nêu rõ phần dư thừa có kiểm soát. | PASS | — |
 | 05 · Tr. 4 · PK, FK, CHECK, BIGINT/UUID, TIMESTAMPTZ và tiền nguyên | [001][m1], [từ điển][d]. Tiền lưu bằng `BIGINT`. | PASS | — |
 | 06 · Tr. 2, 4 · Ba chi nhánh, khoảng 15 chuyên viên, giờ và trạng thái làm việc | [Seed][s], [số lượng][v], `practitioners` và `create_public_booking` trong [002][m2]. | PASS | — |
@@ -23,7 +23,7 @@ Bảng tách yêu cầu thành 40 tiêu chí kiểm tra, gộp các ý lặp gi�
 | 10 · Tr. 2, 4 · Chặn giao khoảng giờ của lịch chưa hủy tại PostgreSQL | `excl_appointments_no_overlap` trong [001][m1] và [bài 1][t]. | PASS | — |
 | 11 · Tr. 2 · Hồ sơ theo số điện thoại Việt Nam 10 số dùng chung toàn chuỗi | [001][m1] chuẩn hóa và đặt UNIQUE. [Kiểm tra dữ liệu][v] có 299 khách nhiều chi nhánh. | PASS | — |
 | 12 · Tr. 2 · Dữ liệu hỗ trợ tính chi tiêu tích lũy và số lần đến khám | [Kiến trúc][a], mục 5. `customer_id` liên kết lịch và giao dịch. PDF không liệt kê LTV trong ba RPC bắt buộc. | PASS | — |
-| 13 · Tr. 2–3 · Chuyển trạng thái chặt chẽ qua cọc, hoàn thành hoặc hủy | `trg_appointments_state_machine` trong [001][m1] và đường thu trong [002][m2]. | PARTIAL | Có nhánh `booked → completed` khi thu đủ một lần. Cần thống nhất với Mentor việc bắt buộc qua cọc hoặc đề xuất thu hẹp nhánh này. |
+| 13 · Tr. 2–3 · Chuyển trạng thái chặt chẽ qua cọc, hoàn thành hoặc hủy | [003](../supabase/migrations/003_require_deposit_before_completion.sql), [bài 6][t] và [kiểm tra RPC trên Supabase](../docs/phase4a_verification.txt). | PASS | Quy tắc áp dụng cho giao dịch mới. Giữ nguyên 2.506 lần chuyển thẳng trong nhật ký cũ. |
 | 14 · Tr. 3 · Cọc một phần, thanh toán cuối, hoàn một phần hoặc toàn bộ | [Sổ cái][m1], [hai RPC ghi tiền][m2], [kiểm tra hoàn vượt số dư][v]. | PASS | — |
 | 15 · Tr. 3–4 · Chỉ thêm bút toán, trigger chặn DELETE và TRUNCATE ở cả hai bảng | `trg_prevent_ledger_mutation` trong [001][m1] và [bài 3][t]. | PASS | — |
 | 16 · Tr. 3–4 · Supabase Auth và hai vai trò nội bộ | [Hồ sơ nhân sự][d], [đăng nhập JWT trong bài 4][t], [pytest][p]. | PASS | — |

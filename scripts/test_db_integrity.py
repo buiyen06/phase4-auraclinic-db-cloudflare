@@ -9,7 +9,7 @@ Mandatory 5 scenarios (NO mocking, NO skipping, NO assert True placeholders):
 4. Multi-Branch RLS Isolation with real Supabase Auth JWTs (branch_manager Q1, hq_admin, anon)
 5. RPC Reporting Accuracy (Net Revenue, Top Practitioners, Repeat Rate, 00:00 Asia/Ho_Chi_Minh boundary)
 
-Tests 1-3 replay the actual migrations in an isolated schema on the same Supabase
+Tests 1-3 and 6 replay the actual migrations in an isolated schema on the same Supabase
 database. Tests 4-5 use public tables, Supabase Auth and the live PostgREST API.
 """
 
@@ -322,12 +322,18 @@ def test_02_historical_snapshot_and_soft_delete(sandbox, supabase_cfg: dict[str,
             assert int(amt1) == 450000
             assert int(dur1) == 60
 
+            # Keep the snapshot test on the same Vietnamese reporting day.
             cur.execute(
-                """
-                INSERT INTO payment_transactions (
-                    appointment_id, branch_id, transaction_type, amount, payment_method, transacted_at
-                ) VALUES (%s, %s, 'final_payment', 450000, 'cash', %s);
-                """,
+                """INSERT INTO payment_transactions
+                   (appointment_id,branch_id,transaction_type,amount,transacted_at)
+                   VALUES (%s,%s,'deposit',150000,%s)""",
+                (appt1_id, branch_id, slot1),
+            )
+            cur.execute("UPDATE appointments SET status='deposit_paid' WHERE id=%s", (appt1_id,))
+            cur.execute(
+                """INSERT INTO payment_transactions
+                   (appointment_id,branch_id,transaction_type,amount,transacted_at)
+                   VALUES (%s,%s,'final_payment',300000,%s)""",
                 (appt1_id, branch_id, slot1 + timedelta(minutes=65)),
             )
             cur.execute(
@@ -866,3 +872,57 @@ def test_05_rpc_reporting_accuracy_and_timezone_boundary(
     assert int(july_rpc["transaction_count"]) == july_cnt
     assert int(june_rpc["net_revenue"]) + int(july_rpc["net_revenue"]) == int(two_month_rpc["net_revenue"])
     assert june_cnt + july_cnt == two_month_cnt
+
+
+def test_06_deposit_required_before_completion(sandbox, supabase_cfg) -> None:
+    """Check both trigger gates and the authorized payment RPC in isolation."""
+    manager = _new_authed_client(
+        supabase_cfg, supabase_cfg["bm_email"], supabase_cfg["bm_password"]
+    )
+    claims = _verified_claims(manager)
+    with sandbox() as conn:
+        branch, practitioner, service = conn.execute("""
+            SELECT b.id, p.id, s.id FROM branches b
+            JOIN practitioners p ON p.branch_id=b.id CROSS JOIN services s
+            WHERE b.code='Q1_HCM' AND p.is_active AND s.is_active
+              AND s.current_duration_minutes=60
+            ORDER BY p.id, s.id LIMIT 1
+        """).fetchone()
+        slot = datetime.combine(_future_day(conn, 80), time(10), tzinfo=VN_TZ)
+        aid, total = conn.execute("""
+            SELECT appointment_id, total_amount FROM create_public_booking(
+                %s, %s, 'Deposit test', '0903330099', NULL, %s, %s::bigint[], NULL)
+        """, (branch, practitioner, slot, [service])).fetchone()
+        with pytest.raises(pg_errors.InvalidParameterValue, match="Invalid state transition"):
+            with conn.transaction():
+                conn.execute("UPDATE appointments SET status='completed' WHERE id=%s", (aid,))
+
+        _as_staff(conn, claims)
+
+        def payment(kind, amount):
+            return conn.execute("""
+                SELECT appointment_status, net_paid
+                FROM record_payment_and_transition(%s,%s,%s)
+            """, (aid, kind, amount)).fetchone()
+
+        def rejected(kind, amount, reason):
+            with pytest.raises(pg_errors.InvalidParameterValue, match=reason) as err:
+                with conn.transaction():
+                    payment(kind, amount)
+            assert err.value.sqlstate == "22023"
+
+        rejected("final_payment", total, "Final payment requires deposit_paid")
+        rejected("deposit", total, "Deposit must be smaller")
+        assert conn.execute(
+            "SELECT count(*) FROM payment_transactions WHERE appointment_id=%s", (aid,)
+        ).fetchone()[0] == 0
+        deposit = total // 3
+        assert payment("deposit", deposit) == ("deposit_paid", deposit)
+        rejected("final_payment", total - deposit - 1, "outstanding balance")
+        assert payment("final_payment", total - deposit) == ("completed", total)
+        assert conn.execute("""
+            SELECT new_status::text FROM status_history WHERE appointment_id=%s ORDER BY id
+        """, (aid,)).fetchall() == [("booked",), ("deposit_paid",), ("completed",)]
+        assert conn.execute("""
+            SELECT count(*),sum(amount) FROM payment_transactions WHERE appointment_id=%s
+        """, (aid,)).fetchone() == (2, total)

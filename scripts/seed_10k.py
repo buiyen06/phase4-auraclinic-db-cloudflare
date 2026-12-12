@@ -320,8 +320,10 @@ def plan_appointments_for_phase(
                     deposit_at = start_dt - timedelta(minutes=30)
                 final_at = end_dt + timedelta(minutes=rng.randint(2, 20))
             else:
-                # Full payment on completion
-                final_amount = total_amount
+                # Fixed deposit option preserves the deterministic RNG stream.
+                deposit_amount = total_amount // 2
+                deposit_at = created_at + timedelta(minutes=15)
+                final_amount = total_amount - deposit_amount
                 final_at = end_dt + timedelta(minutes=rng.randint(2, 20))
         elif target_status == "deposit_paid":
             deposit_amount = max(50000, ((int(total_amount * rng.uniform(0.3, 0.5)) // 10000) * 10000))

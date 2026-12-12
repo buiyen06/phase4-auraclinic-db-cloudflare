@@ -3,7 +3,7 @@
 | Vấn đề | Ảnh hưởng | Phương án đề xuất |
 |---|---|---|
 | Chưa có nhật ký chạy 001 trên Supabase Free mới, trang 4 | Dùng lại extension có thể che khuất lỗi khởi tạo | Xác minh riêng trên môi trường mới được phép sử dụng, giữ đầu ra đã loại thông tin nhạy cảm. |
-| Chuyển thẳng từ booked sang completed, trang 2–3 | Có thể khác yêu cầu bắt buộc cọc | Chốt quy tắc với Mentor. Nếu yêu cầu cọc bắt buộc, đánh giá tác động lên seed, trigger và kiểm thử trước khi sửa. |
+| Dữ liệu lịch sử trước 003 | 2.506 lịch hoàn thành không qua cọc, trong đó 2.505 lịch seed | Giữ nguyên sự kiện đã ghi, không thêm bút toán cọc hồi tố. [Đối chứng](../docs/phase4a_verification.txt) xác nhận quy tắc mới. |
 | Cùng khách đến chi nhánh mới, trang 2 | Quản lý không được gắn khách đã tồn tại nhưng chưa có lịch tại chi nhánh của mình | Xác minh quy trình tiếp nhận qua luồng công khai hoặc HQ, tránh mở quyền tra cứu toàn chuỗi. |
 | Mốc cọc của dữ liệu nhập cũ | Sắp xếp trực tiếp theo changed_at có thể đảo thứ tự | Dùng effective_at trong status_timeline cho thời gian nghiệp vụ và giữ id để phân định thứ tự. |
 | Tổng tiền và thời lượng lặp lại trên lịch | Ghi ngoài RPC bằng quyền đặc biệt có thể thiếu chi tiết | Đối soát theo từng lịch sau nhập dữ liệu. |

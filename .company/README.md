@@ -9,4 +9,4 @@
 | Xác minh | [Kiểm thử](TEST_REPORT.md), [phân quyền](SECURITY_REPORT.md), [hiệu năng](PERFORMANCE_REPORT.md) |
 | Theo dõi | [Lỗi và biện pháp](BUG_TRACKER.md), [rủi ro](RISK_REGISTER.md) |
 
-Các số đo gắn với phiên bản sản phẩm `f6a5ab0`. Những nhận định trong hồ sơ không thay thế quyết định của Mentor.
+Số đo hiệu năng gắn với phiên bản sản phẩm `f6a5ab0`. Kiểm thử luồng thanh toán bao gồm migration 003. Những nhận định trong hồ sơ không thay thế quyết định của Mentor.

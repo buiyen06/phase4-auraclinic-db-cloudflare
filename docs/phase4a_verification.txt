@@ -1,0 +1,41 @@
+AuraClinic | UTC 2026-12-12T01:40:26.543706+00:00
+001 stored statements: 153 pg_catalog.nullif occurrences: 5 repository: 0
+After replacing pg_catalog.nullif with NULLIF, ignoring blank lines and edge spaces, same lines: True
+Ledger versions: [('001',), ('002',)]
+001 and btree_gist same xmin: True
+Counts appointments, payments, history: (10007, 14019, 24465)
+Historical direct transitions, of which seed: (2506, 2505)
+HQ RPC final_payment from booked: ('completed', 550000)
+After savepoint rollback: ('booked', 0)
+After outer rollback: status, payments, history: ('booked', 0, 1)
+
+AuraClinic | UTC 2026-12-12T01:43:31.873296+00:00
+001 stored statements: 153 pg_catalog.nullif occurrences: 5 repository: 0
+After replacing pg_catalog.nullif with NULLIF, ignoring blank lines and edge spaces, same lines: True
+Ledger versions: [('001',), ('002',), ('003',)]
+001 and btree_gist same xmin: True
+Counts appointments, payments, history: (10007, 14019, 24465)
+Historical direct transitions, of which seed: (2506, 2505)
+HQ RPC final_payment from booked: rejected 22023 Final payment requires deposit_paid
+After savepoint rollback: ('booked', 0)
+HQ RPC valid path: booked -> deposit_paid -> completed
+After outer rollback: status, payments, history: ('booked', 0, 1)
+
+001 only | Supabase AuraClinic existing project | UTC 2026-12-12T01:45:26.065657+00:00
+001 SHA256 (LF): df3aed71ff47b9cd16ab8a1cc017c937bcf65fd56f6b4190215f609146394bc9
+Scope: fresh schema names substituted, existing auth and btree_gist, not a new project.
+001 only, base tables, RLS-enabled: (10, 10)
+001 only, exclusion constraints: 1
+001 only, reporting RPCs: 3
+001 booking with blank email and notes, normalized email IS NULL: OK
+001 cancellation with blank reason, history: [('booked',), ('cancelled',)]
+Rollback verified: both isolated schemas absent
+
+Post-003 | UTC 2026-12-12T01:47:39.296036+00:00
+verify_data.run_checks: 18 checks, zero reported violations
+public counts: {'branches': 3, 'practitioners': 15, 'services': 19, 'service_price_history': 23, 'customers': 3007, 'appointments': 10007, 'appointment_items': 14556, 'payment_transactions': 14019, 'status_history': 24465, 'staff_profiles': 2}
+active test schemas: 0
+003 stored SQL matches repository: True
+Seed planner stress check: 10000 completion plans, 10000 valid deposit/final splits (memory only)
+Isolated real seed sample (schema remapped), completed/payments/events/direct transitions: (60, 120, 180, 0)
+Isolated seed sample rolled back and test schemas removed

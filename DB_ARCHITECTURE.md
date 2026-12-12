@@ -2,7 +2,7 @@
 
 ## 1. Tổng quan hệ thống
 
-AuraClinic quản lý lịch khám, dịch vụ và dòng tiền tại Quận 1, Cầu Giấy và Hải Châu. PostgreSQL trên Supabase lưu dữ liệu nghiệp vụ và tính ba báo cáo. Supabase Auth xác định danh tính nhân sự. Phạm vi kiểm định là hai migration và bộ bằng chứng ngày 12/12/2026 tại phiên bản `f6a5ab0`.
+AuraClinic quản lý lịch khám, dịch vụ và dòng tiền tại Quận 1, Cầu Giấy và Hải Châu. PostgreSQL trên Supabase lưu dữ liệu nghiệp vụ và tính ba báo cáo. Supabase Auth xác định danh tính nhân sự. Phạm vi gồm ba migration, bằng chứng nền tại `f6a5ab0` và đối chứng bổ sung ngày 12/12/2026.
 
 ## 2. Phạm vi và yêu cầu nghiệp vụ
 
@@ -12,7 +12,7 @@ Một lần đặt gắn một khách hàng với một chuyên viên tại mộ
 
 ## 3. Kiến trúc cơ sở dữ liệu
 
-[001](supabase/migrations/001_auraclinic_schema.sql) tạo mô hình, kiểu ENUM, hàm, RLS và index. [002](supabase/migrations/002_booking_and_ledger_integrity.sql) siết quyền ghi, khóa khi đặt lịch, đồng bộ index và thời điểm ghi nhận cọc. Cả hai phiên bản đã có trong lịch sử migration. [check_schema.py](scripts/check_schema.py) chạy lại DDL trong schema riêng trên cùng PostgreSQL rồi rollback. Extension btree_gist và Auth được dùng chung. Phép so sánh này chưa xác minh việc chạy nguyên bản 001 trên dự án Supabase Free mới.
+[001](supabase/migrations/001_auraclinic_schema.sql) tạo mô hình, kiểu ENUM, hàm, RLS và index. [002](supabase/migrations/002_booking_and_ledger_integrity.sql) siết quyền ghi, khóa khi đặt lịch, đồng bộ index và thời điểm ghi nhận cọc. [003](supabase/migrations/003_require_deposit_before_completion.sql) thay thế hai hàm trigger để bắt buộc cọc trước khi hoàn thành. Cả ba phiên bản đã có trong lịch sử migration. [check_schema.py](scripts/check_schema.py) chạy lại DDL trong schema riêng trên cùng PostgreSQL rồi rollback. Extension btree_gist và Auth được dùng chung. Phép so sánh này chưa xác minh việc chạy nguyên bản 001 trên dự án Supabase Free mới.
 
 | Đối tượng so với bản chạy lại | Số lượng trên Supabase | Sai lệch |
 |---|---:|---:|
@@ -223,7 +223,7 @@ Policy `customers_staff_select` yêu cầu khách có lịch tại chi nhánh c�
 
 ## 9. Thiết kế Payment Ledger
 
-`record_payment_and_transition` và `cancel_appointment` kiểm tra người gọi và khóa dòng lịch. `trg_validate_payment_transaction` kiểm tra số tiền. `trg_appointments_state_machine` kiểm soát booked → deposit_paid → completed hoặc hủy trước khi hoàn thành. Có thể đi thẳng booked → completed khi thu đủ một lần. `trg_appointments_log_status_history` ghi nhật ký. Nếu một bước lỗi, giao dịch bị hoàn tác. Các trigger gọi `trg_prevent_ledger_mutation` chặn UPDATE, DELETE và TRUNCATE trên sổ cái và nhật ký, kể cả khi phép thử có đủ quyền SQL để gửi lệnh.
+`record_payment_and_transition` và `cancel_appointment` kiểm tra người gọi và khóa dòng lịch. `trg_validate_payment_transaction` kiểm tra số tiền. `trg_appointments_state_machine` kiểm soát booked → deposit_paid → completed hoặc hủy trước khi hoàn thành. Từ 003, cọc phải dương và nhỏ hơn tổng lịch. Bút toán cuối chỉ hợp lệ khi đã có cọc và số tiền bằng số dư phải thu. Có thể hủy khi chưa cọc hoặc sau khi cọc. [Đối chứng trực tiếp](docs/phase4a_verification.txt) ghi nhận 2.506 lần chuyển thẳng trước 003. Nhật ký và giao dịch lịch sử được giữ nguyên. `trg_appointments_log_status_history` ghi nhật ký. Nếu một bước lỗi, giao dịch bị hoàn tác. Các trigger gọi `trg_prevent_ledger_mutation` chặn UPDATE, DELETE và TRUNCATE trên sổ cái và nhật ký, kể cả khi phép thử có đủ quyền SQL để gửi lệnh.
 
 Trong dữ liệu cũ, 5.253 mốc thời gian đi lùi theo thứ tự id vì trạng thái cọc mang giờ nhập. Migration 002 lấy thời điểm giao dịch cho lần ghi mới. View `status_timeline` dùng security_invoker và trả thêm `effective_at` từ giao dịch cọc duy nhất. Kiểm tra chuỗi trạng thái theo thời gian nghiệp vụ còn 0 lỗi. Cột `changed_at` gốc vẫn giữ dấu vết nhập.
 
@@ -307,7 +307,7 @@ Thời gian thực thi của lần đo đầu giảm từ 1,996 xuống 0,583 ms
 
 ## 12. Kết quả kiểm thử và giới hạn hệ thống
 
-- [Pytest](docs/pytest_results.txt) ghi nhận 5 bài đạt, 0 lỗi, 0 bỏ qua và 8 cảnh báo thư viện. Ba bài ghi dữ liệu chạy trên schema riêng cùng Supabase. Hai bài còn lại dùng các bảng `public` qua API có kiểm soát và truy vấn đối chứng.
+- [Pytest](docs/pytest_results.txt) ghi nhận 6 bài đạt, 0 lỗi, 0 bỏ qua và 8 cảnh báo thư viện. Bốn bài ghi dữ liệu chạy trên schema riêng cùng Supabase. Hai bài còn lại dùng các bảng `public` qua API có kiểm soát và truy vấn đối chứng.
 - [Đối chiếu độc lập](scripts/verify_kpis.py) dùng số nguyên và Decimal trên dữ liệu gốc. Cả 84 phép so sánh đều khớp. [Báo cáo dữ liệu](docs/seed_summary.md) ghi nhận 18 kiểm tra không có vi phạm theo định nghĩa từng phép kiểm.
 - Tổng lịch hiện hành là 10.007, gồm 10.000 lịch năm 2026 và 7 lịch thử cũ. Ngoài tập năm 2026 có thêm 7 khách và 1 dịch vụ. Số liệu thực nghiệm dùng đúng phạm vi ghi trong từng báo cáo.
 - Phép đo dưới 25 ms áp dụng cho Quận 1 quý III/2026. Bản sao dùng `COPY FREEZE` nên số lượt đọc heap có thể khác khi dữ liệu vừa thay đổi. Ảnh Schema Visualizer minh họa 10 bảng, không chứng minh quyền thực thi hoặc view sau migration 002.
