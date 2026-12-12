@@ -1,14 +1,15 @@
-# AuraClinic Phase 4A — Independent KPI Verification Report
+# Đối chiếu ba báo cáo quản trị
 
-Năm 2026 có 1018 lịch hủy, 1808 lịch đang mở, 2542 lịch hoàn thành nhiều dịch vụ, 978 lịch hoàn thành có giá khác giá hiện tại và 585 khoản hoàn tiền.
+Năm 2026 có 1.018 lịch hủy, 1.808 lịch đang mở, 2.542 lịch hoàn thành nhiều dịch vụ, 978 lịch hoàn thành có giá khác giá hiện tại và 585 khoản hoàn tiền.
 
-- **Thời điểm đối soát:** `2026-12-12 07:44:39 +0700`
-- **Phương thức gọi RPC:** Supabase PostgREST RPC bằng JWT `hq_admin` thật (`rpc_net_revenue`, `rpc_top_practitioners`, `rpc_repeat_customer_rate`).
-- **Phương thức tính độc lập:** Python truy xuất dữ liệu gốc từ PostgreSQL và tính bằng `int` / `Decimal` (tuyệt đối không dùng `FLOAT`, không dùng chính RPC làm expected value).
+- **Thời điểm đối soát** `2026-12-12 07:44:39 +0700`
+- **Nguồn RPC** qua Supabase PostgREST với JWT của `hq_admin` (`rpc_net_revenue`, `rpc_top_practitioners`, `rpc_repeat_customer_rate`).
+- [Đối chứng bằng Python](../scripts/verify_kpis.py) đọc dữ liệu gốc, dùng `int` và `Decimal`. Mỗi KPI có 28 phép so sánh gồm bốn phạm vi và bảy khoảng ngày theo giờ Việt Nam.
+- Bảng giữ định dạng số của lần chạy, dấu phẩy tách hàng nghìn và dấu chấm tách phần thập phân. Chênh lệch tỷ lệ được tính theo điểm phần trăm.
 
 ## 1. Đối chiếu KPI 1 — Thực thu ròng (`rpc_net_revenue`)
 
-| Phạm vi | Khoảng ngày (VN) | RPC Net Revenue (VNĐ) | Python Net Revenue (VNĐ) | Tổng thu | Tổng hoàn | Sai lệch | Trạng thái |
+| Phạm vi | Khoảng ngày (VN) | RPC (đồng) | Python (đồng) | Tổng thu | Tổng hoàn | Sai lệch | Trạng thái |
 |---|---|---:|---:|---:|---:|---:|---|
 | Toàn chuỗi · 2026-01-01 … 2026-12-31 | `2026-01-01`..`2026-12-31` | 5,349,290,000 | 5,349,290,000 | 5,479,090,000 | 129,800,000 | 0 | **PASS** |
 | Toàn chuỗi · 2026-07-01 … 2026-09-30 | `2026-07-01`..`2026-09-30` | 1,447,260,000 | 1,447,260,000 | 1,470,140,000 | 22,880,000 | 0 | **PASS** |
@@ -39,9 +40,9 @@ Năm 2026 có 1018 lịch hủy, 1808 lịch đang mở, 2542 lịch hoàn thàn
 | HC_DN · 2025-12-31 … 2026-01-02 | `2025-12-31`..`2026-01-02` | 4,260,000 | 4,260,000 | 4,370,000 | 110,000 | 0 | **PASS** |
 | HC_DN · 2026-12-31 … 2027-01-01 | `2026-12-31`..`2027-01-01` | 0 | 0 | 0 | 0 | 0 | **PASS** |
 
-## 2. Đối chiếu KPI 2 — Top chuyên viên (`rpc_top_practitioners`)
+## 2. Đối chiếu KPI 2 — Xếp hạng chuyên viên (`rpc_top_practitioners`)
 
-| Phạm vi | Số dòng RPC | Số dòng khác Python | Trạng thái |
+| Phạm vi | Số dòng RPC | Chênh lệch số dòng và nội dung | Trạng thái |
 |---|---:|---:|---|
 | Toàn chuỗi · 2026-01-01 … 2026-12-31 | 15 | 0 | **PASS** |
 | Toàn chuỗi · 2026-07-01 … 2026-09-30 | 14 | 0 | **PASS** |
@@ -72,9 +73,9 @@ Năm 2026 có 1018 lịch hủy, 1808 lịch đang mở, 2542 lịch hoàn thàn
 | HC_DN · 2025-12-31 … 2026-01-02 | 2 | 0 | **PASS** |
 | HC_DN · 2026-12-31 … 2027-01-01 | 0 | 0 | **PASS** |
 
-### Top 5 chuyên viên toàn chuỗi năm 2026 (số liệu thật)
+### Top 5 chuyên viên toàn chuỗi năm 2026
 
-| Hạng | Chuyên viên | Chi nhánh | Số ca hoàn thành | Doanh thu snapshot (VNĐ) |
+| Hạng | Chuyên viên | Chi nhánh | Số ca hoàn thành | Doanh thu theo giá lúc đặt (đồng) |
 |---:|---|---|---:|---:|
 | 1 | BS. Trần Minh Khang | Quận 1 — TP.HCM | 565 | 403,790,000 |
 | 2 | BS. Võ Thanh Hà | Quận 1 — TP.HCM | 568 | 397,460,000 |
@@ -82,9 +83,9 @@ Năm 2026 có 1018 lịch hủy, 1808 lịch đang mở, 2542 lịch hoàn thàn
 | 4 | CV. Nguyễn Ngọc Thảo | Quận 1 — TP.HCM | 573 | 387,160,000 |
 | 5 | CV. Lê Hoàng Nam | Quận 1 — TP.HCM | 531 | 383,970,000 |
 
-## 3. Đối chiếu KPI 3 — Repeat Customer Rate (`rpc_repeat_customer_rate`)
+## 3. Đối chiếu KPI 3 — Tỷ lệ khách quay lại (`rpc_repeat_customer_rate`)
 
-| Phạm vi | Tổng khách (`>=1` ca) | Khách quay lại (`>=2` ca) | RPC Rate (%) | Python Rate (%) | Sai lệch | Trạng thái |
+| Phạm vi | Tổng khách (`>=1` ca) | Khách quay lại (`>=2` ca) | RPC (%) | Python (%) | Sai lệch | Trạng thái |
 |---|---:|---:|---:|---:|---:|---|
 | Toàn chuỗi · 2026-01-01 … 2026-12-31 | 2,760 | 1,834 | 66.45% | 66.45% | 0.00% | **PASS** |
 | Toàn chuỗi · 2026-07-01 … 2026-09-30 | 1,268 | 348 | 27.44% | 27.44% | 0.00% | **PASS** |

@@ -1,9 +1,11 @@
-# AuraClinic Phase 4A — Seed & Data Integrity Summary
+# Quy mô và toàn vẹn dữ liệu
 
-- **Thời điểm kiểm tra thực tế:** `2026-12-12 07:48:42 +0700`
+- **Thời điểm kiểm tra** `2026-12-12 07:48:42 +0700`
 - **Tập lịch năm 2026** gồm 10,000 lịch.
 - **Nhật ký gốc** có 5,253 mốc thời gian đi lùi do giờ nhập cọc. Giữ nguyên lịch sử và kiểm tra thời gian nghiệp vụ qua `status_timeline.effective_at`.
 - **Tổng số vi phạm trong các kiểm tra bên dưới** là `0`.
+
+[Nguồn đối soát](../scripts/verify_data.py) đọc dữ liệu trong cùng một giao dịch. Các bảng giữ dấu phẩy tách hàng nghìn và dấu chấm thập phân của lần chạy.
 
 ## 1. Số lượng bản ghi thực tế từng bảng
 
@@ -43,25 +45,25 @@
 - Dịch vụ đã ngừng kinh doanh (Soft Delete): **3** dịch vụ
 - Chuyên viên đã nghỉ việc nhưng còn lịch sử khám: **1** chuyên viên
 
-## 5. Kết quả kiểm tra toàn vẹn dữ liệu (`verify_data.py`)
+## 5. Kết quả kiểm tra toàn vẹn dữ liệu
 
-| Kiểm tra | Số dòng vi phạm | Trạng thái | Mô tả |
+| Kiểm tra | Số vi phạm hoặc độ lệch | Trạng thái | Mô tả |
 |---|---:|---|---|
-| Seed cohort | 0 | **PASS** | Absolute difference from target. |
-| Status timeline | 0 | **PASS** | Business times and state chain after reconciling deposit timestamps. |
-| Missing history | 0 | **PASS** | Every booking has history. |
-| Invalid customer or branch link | 0 | **PASS** | Required customer, practitioner and branch. |
-| Child branch mismatch | 0 | **PASS** | Ledger and audit scope. |
-| Duplicate normalized customer phones | 0 | **PASS** | Mỗi SĐT chuẩn hóa chỉ được tồn tại 1 hồ sơ khách hàng. |
-| Invalid Vietnamese phone formats | 0 | **PASS** | Tất cả SĐT phải là 10 chữ số chuẩn Việt Nam. |
-| Overlapping active appointments for same practitioner | 0 | **PASS** | Không được tồn tại hai lịch chưa hủy giao nhau trên cùng 1 chuyên viên. |
-| Practitioner assigned to mismatched branch | 0 | **PASS** | Chuyên viên của lịch hẹn phải thuộc đúng chi nhánh của lịch hẹn. |
-| Appointments with invalid duration or start/end mismatch | 0 | **PASS** | end_time - start_time phải khớp chính xác total_duration_minutes. |
-| Appointments missing appointment_items | 0 | **PASS** | Mọi lịch hẹn phải có ít nhất 1 dịch vụ chi tiết. |
-| Appointments whose totals diverge from snapshot items | 0 | **PASS** | Tổng tiền & thời lượng lịch hẹn phải khớp tuyệt đối tổng snapshot. |
-| Invalid snapshot prices or durations in appointment_items | 0 | **PASS** | Giá và thời lượng snapshot phải dương. |
-| Invalid transaction amounts in payment_transactions | 0 | **PASS** | Số tiền mỗi dòng sổ cái phải dương. |
-| Over-refunded appointments (refund > collected) | 0 | **PASS** | Tổng tiền hoàn không được vượt tổng tiền thu. |
-| Completed appointments not fully settled | 0 | **PASS** | Mọi lịch hẹn completed phải thu ròng đủ 100% total_amount. |
-| Orphaned records across child tables | 0 | **PASS** | Không được tồn tại bản ghi mồ côi giữa bảng cha và bảng con. |
-| Status history inconsistent with current appointment status | 0 | **PASS** | Bản ghi cuối cùng trong status_history phải khớp trạng thái hiện tại của lịch hẹn. |
+| Quy mô tập lịch theo năm | 0 | **PASS** | Độ lớn của chênh lệch giữa số lịch trong kỳ và quy mô mục tiêu. |
+| Trình tự trạng thái | 0 | **PASS** | Đối chiếu chuỗi trạng thái và thời gian sau khi khớp giao dịch cọc. |
+| Lịch thiếu nhật ký | 0 | **PASS** | Mỗi lịch có ít nhất một bản ghi nhật ký. |
+| Liên kết lịch hẹn | 0 | **PASS** | Kiểm tra khách hàng, số điện thoại, chi nhánh và chuyên viên. |
+| Chi nhánh của bản ghi con | 0 | **PASS** | Chi nhánh trên sổ cái và nhật ký khớp với lịch. |
+| Trùng số điện thoại | 0 | **PASS** | Mỗi SĐT chuẩn hóa chỉ được tồn tại 1 hồ sơ khách hàng. |
+| Định dạng số điện thoại | 0 | **PASS** | Tất cả SĐT phải là 10 chữ số chuẩn Việt Nam. |
+| Giao giờ theo chuyên viên | 0 | **PASS** | Không được tồn tại hai lịch chưa hủy giao nhau trên cùng 1 chuyên viên. |
+| Chi nhánh của chuyên viên | 0 | **PASS** | Chuyên viên của lịch hẹn phải thuộc đúng chi nhánh của lịch hẹn. |
+| Thời lượng lịch | 0 | **PASS** | end_time - start_time phải khớp chính xác total_duration_minutes. |
+| Lịch thiếu dịch vụ | 0 | **PASS** | Mọi lịch hẹn phải có ít nhất 1 dịch vụ chi tiết. |
+| Tổng theo chi tiết | 0 | **PASS** | Đối chiếu tổng tiền và số phút trên lịch với tổng giá và thời lượng đã chốt của các dòng chi tiết. |
+| Đơn giá và thời lượng đã chốt | 0 | **PASS** | Giá và thời lượng snapshot phải dương. |
+| Giá trị bút toán | 0 | **PASS** | Số tiền mỗi dòng sổ cái phải dương. |
+| Hoàn vượt mức | 0 | **PASS** | Tổng tiền hoàn không được vượt tổng tiền thu. |
+| Lịch hoàn thành chưa tất toán | 0 | **PASS** | So sánh số tiền thu ròng với `total_amount` của từng lịch có trạng thái `completed`. |
+| Bản ghi mồ côi | 0 | **PASS** | Không được tồn tại bản ghi mồ côi giữa bảng cha và bảng con. |
+| Trạng thái gần nhất | 0 | **PASS** | Bản ghi cuối cùng trong status_history phải khớp trạng thái hiện tại của lịch hẹn. |

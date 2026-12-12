@@ -1,15 +1,13 @@
-# TEST REPORT — PHASE 4A (QA & DATABASE TESTING)
+# Kiểm thử tích hợp Supabase
 
-**Trạng thái tổng thể:** `ALL PASSED (5/5 PASS, 0 FAIL, 0 SKIP)`  
-**Thời điểm chạy thật:** `2026-12-12 03:17 (Asia/Ho_Chi_Minh)` trên Supabase project `AuraClinic` (`pfxnkgtchtnglqborrzx`)  
-**Log gốc:** [`docs/pytest_results.txt`](../docs/pytest_results.txt)
+[Nhật ký pytest](../docs/pytest_results.txt) ghi nhận 5 bài đạt trong 41,42 giây, 0 lỗi và 0 bỏ qua. Bản lưu có 8 cảnh báo deprecation liên quan tham số timeout và verify của thư viện. Các điều kiện bên dưới lấy từ [mã kiểm thử](../scripts/test_db_integrity.py). Nhật ký lưu kết quả từng bài, không lưu phản hồi chi tiết của từng kết nối.
 
-| Test ID | Hàm kiểm thử (`scripts/test_db_integrity.py`) | Kết quả | Thời gian / Bằng chứng |
-|---|---|---|---|
-| `TEST-01` | `test_01_concurrency_overlap_exclusion_and_cancellation_release` | **PASSED** | 5 luồng đồng thời qua `Barrier` -> đúng 1 thắng, 4 lỗi `23P01` (`excl_appointments_no_overlap`); liền kề OK; khác chuyên viên cùng giờ OK; hủy lịch & đặt lại thành công. |
-| `TEST-02` | `test_02_historical_snapshot_and_soft_delete` | **PASSED** | Dịch vụ `450.000đ / 60p` -> tăng danh mục lên `600.000đ / 90p` -> lịch cũ & báo cáo cũ giữ nguyên `450.000đ / 60p`, lịch mới lấy `600.000đ / 90p`; chặn sửa snapshot (`42501`); Soft Delete chặn đặt mới & `DELETE services` bị `ForeignKeyViolation`. |
-| `TEST-03` | `test_03_anti_delete_immutable_ledger_and_over_refund_guard` | **PASSED** | `DELETE`, `UPDATE`, `TRUNCATE` trên `payment_transactions` & `status_history` đều bị từ chối `42501`; bản ghi giữ nguyên; chặn hoàn tiền vượt mức & chặn race condition 2 luồng hoàn tiền song song. |
-| `TEST-04` | `test_04_multi_branch_rls_real_jwt` | **PASSED** | JWT thật của `branch_manager` Q1: thấy Q1, query Cầu Giấy/Hải Châu trả `0` dòng, `UPDATE` Hà Nội không sửa dòng nào, chặn sửa `role`/`branch_id`, chặn sửa `total_amount`/`customer_id`, chặn `INSERT` trực tiếp & chặn RPC chi nhánh khác; `anon` bị chặn bảng nhạy cảm; `hq_admin` xem đủ 3 chi nhánh. |
-| `TEST-05` | `test_05_rpc_reporting_accuracy_and_timezone_boundary` | **PASSED** | Đối chiếu độc lập Python `int`/`Decimal` khớp 100% (sai lệch `0`) cả Thực thu ròng, Repeat Rate và biên ngày `Asia/Ho_Chi_Minh`. |
+| Bài | Phạm vi | Điều kiện được kiểm tra |
+|---|---|---|
+| 1 | Đặt lịch | Năm luồng, một lần thành công, bốn lỗi 23P01 đúng constraint. Đặt lại được sau hủy. |
+| 2 | Giá và thời lượng | Giá cũ 450.000 đồng, 60 phút. Giá mới 600.000 đồng, 90 phút. Tổng lịch và hai báo cáo cũ giữ giá trị ban đầu. |
+| 3 | Sổ cái và lịch sử | Từ chối UPDATE, DELETE và TRUNCATE. Hai lần hoàn đồng thời chỉ một lần thành công. |
+| 4 | RLS | JWT quản lý Quận 1, HQ và truy vấn anon. Kiểm tra phạm vi bảng, RPC, ghi chú và quyền thay đổi hồ sơ. |
+| 5 | Độ chính xác | Đối chiếu tổng thu, hoàn, ròng, xếp hạng và tỷ lệ quay lại với dữ liệu gốc. Kiểm tra ranh giới tháng. |
 
-**Ghi chú ảnh hưởng dữ liệu:** Các bài test tạo 7 bản ghi fixture ở năm `2027` (6 `cancelled`, 1 `completed`) để không lẫn vào bộ dữ liệu 10.000 lịch năm `2026`.
+Ba bài đầu dùng [schema riêng](../scripts/isolated.py) trên cùng Supabase. Bài 4–5 dùng Auth, PostgREST và PostgreSQL. Các phép thử ghi nhạy cảm qua SQL dùng quyền authenticated và hoàn tác. [Đối soát dữ liệu](../docs/seed_summary.md) và [đối soát KPI](../docs/KPI_VERIFICATION.md) là hai báo cáo riêng, không cộng vào số bài pytest.

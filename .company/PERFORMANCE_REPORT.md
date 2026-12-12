@@ -1,17 +1,13 @@
-# PERFORMANCE REPORT — PHASE 4A (PERFORMANCE ENGINEERING)
+# Hiệu năng truy vấn quản trị
 
-**Trạng thái:** `PASS (< 25ms TARGET ACHIEVED ON ALL 3 KPI REPORTS)`  
-**Tập dữ liệu đo:** 10.000 lịch hẹn năm 2026 (`14.016+` dòng `payment_transactions`, `10.000+` dòng `appointments`), đo 5 lần lặp mỗi truy vấn qua `scripts/benchmark_queries.py`.
+[Script đo](../scripts/benchmark_queries.py) dùng cùng bộ lọc Quận 1, ngày 01/07–30/09/2026 theo giờ Việt Nam. Bản sao UNLOGGED có 10.000 lịch seed và 14.016 giao dịch, dùng COPY FREEZE. Kịch bản đo trước khi tạo index trên bản sao và sau khi tạo nhóm index báo cáo. Các thay đổi trong giao dịch đo được hoàn tác.
 
-## Kết quả đo thực tế (`docs/explain_before.txt` vs `docs/explain_after.txt`)
+| Truy vấn | Trước, ms | Sau, ms | SQL public, ms | RPC public, ms |
+|---|---:|---:|---:|---:|
+| Thực thu | 2,023 | 0,594 | 0,586 | 1,329 |
+| Chuyên viên | 1,765 | 0,400 | 0,420 | 1,763 |
+| Khách quay lại | 1,882 | 0,536 | 0,518 | 1,297 |
 
-| Truy vấn báo cáo (Branch Q1, Q3/2026 `Asia/Ho_Chi_Minh`) | Trước tối ưu (No Reporting Indexes) | Sau tối ưu (Covering & Partial Indexes) | Mức cải thiện | Client+Net RTT (SG) |
-|---|---|---|---|---|
-| **KPI 1: Thực thu ròng** (`payment_transactions`) | `Index Scan` (`idx_payment_transactions_appointment_time`), Filter bỏ `2.083` dòng, Buffers `shared hit=2,830`, Plan `0.145 ms`, **Exec Median `2.393 ms`** (`2.370 ms` cuối) | **`Index Only Scan`** (`idx_pt_branch_transacted_inc`), `Heap Fetches: 0`, Buffers **`shared hit=12`**, Plan `0.179 ms`, **Exec Median `0.600 ms`** | **3.99x nhanh hơn**, giảm **99.58%** buffers | `51.51 ms` |
-| **KPI 2: Top chuyên viên** (`appointments` completed) | `Index Scan` (`appointments_id_branch_id_key`), Filter bỏ `3.576` dòng, Buffers `shared hit=2,063`, Plan `0.345 ms`, **Exec Median `2.711 ms`** (`2.673 ms` cuối) | **`Index Only Scan`** (`idx_appointments_completed_branch_start_inc`), `Heap Fetches: 0`, Buffers **`shared hit=20`** (`9` ở `appointments`), Plan `0.432 ms`, **Exec Median `0.385 ms`** | **7.04x nhanh hơn**, giảm **99.03%** buffers | `52.61 ms` |
-| **KPI 3: Repeat Customer Rate** (`appointments` completed) | `Index Scan` (`appointments_id_branch_id_key`), Filter bỏ `3.576` dòng, Buffers `shared hit=2,052`, Plan `0.184 ms`, **Exec Median `2.812 ms`** (`2.803 ms` cuối) | **`Index Only Scan`** (`idx_appointments_completed_branch_start_inc`), `Heap Fetches: 0`, Buffers **`shared hit=9`**, Plan `0.250 ms`, **Exec Median `0.524 ms`** | **5.37x nhanh hơn**, giảm **99.56%** buffers | `44.40 ms` |
+Mỗi ô là trung vị 5 lần sau khi làm nóng. [Tệp trước](../docs/explain_before.txt) chứa 15 kế hoạch. [Tệp sau](../docs/explain_after.txt) chứa 45 kế hoạch gồm bản sao sau tối ưu, SQL và RPC trên dữ liệu hiện hành 10.007 lịch. Các giá trị là thời gian thực thi trong PostgreSQL.
 
-## Phân tích kỹ thuật
-1. **Không ép buộc Planner:** Không tắt `enable_seqscan` và không xóa PK/UNIQUE/Exclusion constraints.
-2. **Tác dụng thực sự của Covering & Partial Index:** Nhờ `INCLUDE (...)` và lọc nửa mở `[v_from_ts, v_to_ts)` trực tiếp trên cột `TIMESTAMPTZ` kết hợp `VACUUM ANALYZE`, PostgreSQL thực hiện **`Index Only Scan` với `Heap Fetches: 0`**, không phải chạm vào bảng gốc (heap) nên độ trễ nội tại giảm xuống dưới **`0.6 ms`** (thấp hơn ngưỡng `25 ms` hơn 40 lần).
-3. **Phân biệt nội tại DB vs mạng:** Độ trễ từ máy khách Việt Nam đến Supabase Singapore qua Internet (`Client+Network RTT`) khoảng `44–53 ms` là chi phí mạng TCP/SSL, tách biệt hoàn toàn với thời gian xử lý bên trong nhân PostgreSQL (`0.385–0.600 ms`).
+Lần đo doanh thu đầu tiên chuyển từ Seq Scan sang Index Only Scan trên `idx_pt_branch_transacted_inc`. Cả hai quét ra 1.571 giao dịch phù hợp trước tổng hợp. Shared hit giảm từ 248 xuống 12. Đây là số lượt trúng bộ đệm. Kết quả không dự báo lượng đọc đĩa khi bộ đệm lạnh. [Mục 11.4](../DB_ARCHITECTURE.md) giữ nguyên hai kế hoạch tương ứng.
