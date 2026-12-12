@@ -1,7 +1,9 @@
 # AuraClinic Phase 4A — Seed & Data Integrity Summary
 
-- **Thời điểm kiểm tra thực tế:** `2026-12-12 03:16:55 +0700`
-- **Tổng số lỗi toàn vẹn phát hiện:** `0`
+- **Thời điểm kiểm tra thực tế:** `2026-12-12 07:48:42 +0700`
+- **Tập lịch năm 2026** gồm 10,000 lịch.
+- **Nhật ký gốc** có 5,253 mốc thời gian đi lùi do giờ nhập cọc. Giữ nguyên lịch sử và kiểm tra thời gian nghiệp vụ qua `status_timeline.effective_at`.
+- **Tổng số vi phạm trong các kiểm tra bên dưới** là `0`.
 
 ## 1. Số lượng bản ghi thực tế từng bảng
 
@@ -9,42 +11,47 @@
 |---|---:|
 | `branches` | 3 |
 | `practitioners` | 15 |
-| `services` | 18 |
-| `service_price_history` | 21 |
-| `customers` | 3,000 |
-| `appointments` | 10,000 |
-| `appointment_items` | 14,549 |
-| `payment_transactions` | 14,016 |
-| `status_history` | 24,450 |
-| `staff_profiles` | 0 |
+| `services` | 19 |
+| `service_price_history` | 23 |
+| `customers` | 3,007 |
+| `appointments` | 10,007 |
+| `appointment_items` | 14,556 |
+| `payment_transactions` | 14,019 |
+| `status_history` | 24,465 |
+| `staff_profiles` | 2 |
 
 ## 2. Phân phối lịch hẹn theo trạng thái (`appointments.status`)
 
 | Trạng thái | Số lượng | Tỷ lệ |
 |---|---:|---:|
-| `booked` | 803 | 8.03% |
-| `cancelled` | 1,018 | 10.18% |
-| `completed` | 7,174 | 71.74% |
-| `deposit_paid` | 1,005 | 10.05% |
+| `booked` | 803 | 8.02% |
+| `cancelled` | 1,024 | 10.23% |
+| `completed` | 7,175 | 71.70% |
+| `deposit_paid` | 1,005 | 10.04% |
 
 ## 3. Phân phối lịch hẹn theo chi nhánh
 
 | Mã chi nhánh | Tên chi nhánh | Số lịch hẹn |
 |---|---|---:|
-| `Q1_HCM` | Quận 1 — TP.HCM | 4,307 |
-| `CG_HN` | Cầu Giấy — Hà Nội | 3,293 |
+| `Q1_HCM` | Quận 1 — TP.HCM | 4,313 |
+| `CG_HN` | Cầu Giấy — Hà Nội | 3,294 |
 | `HC_DN` | Hải Châu — Đà Nẵng | 2,400 |
 
 ## 4. Chỉ số nghiệp vụ dữ liệu mô phỏng
 
 - Khách hàng đặt lịch ở từ 2 chi nhánh trở lên: **299** khách hàng
-- Dịch vụ đã ngừng kinh doanh (Soft Delete): **2** dịch vụ
+- Dịch vụ đã ngừng kinh doanh (Soft Delete): **3** dịch vụ
 - Chuyên viên đã nghỉ việc nhưng còn lịch sử khám: **1** chuyên viên
 
 ## 5. Kết quả kiểm tra toàn vẹn dữ liệu (`verify_data.py`)
 
 | Kiểm tra | Số dòng vi phạm | Trạng thái | Mô tả |
 |---|---:|---|---|
+| Seed cohort | 0 | **PASS** | Absolute difference from target. |
+| Status timeline | 0 | **PASS** | Business times and state chain after reconciling deposit timestamps. |
+| Missing history | 0 | **PASS** | Every booking has history. |
+| Invalid customer or branch link | 0 | **PASS** | Required customer, practitioner and branch. |
+| Child branch mismatch | 0 | **PASS** | Ledger and audit scope. |
 | Duplicate normalized customer phones | 0 | **PASS** | Mỗi SĐT chuẩn hóa chỉ được tồn tại 1 hồ sơ khách hàng. |
 | Invalid Vietnamese phone formats | 0 | **PASS** | Tất cả SĐT phải là 10 chữ số chuẩn Việt Nam. |
 | Overlapping active appointments for same practitioner | 0 | **PASS** | Không được tồn tại hai lịch chưa hủy giao nhau trên cùng 1 chuyên viên. |

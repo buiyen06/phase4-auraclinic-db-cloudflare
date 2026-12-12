@@ -1,8 +1,4 @@
 ============================= test session starts =============================
-platform win32 -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Bùi Yến\Downloads\PHASE 4\phase4-auraclinic-db-cloudflare\.venv\Scripts\python.exe
-cachedir: .pytest_cache
-rootdir: C:\Users\Bùi Yến\Downloads\PHASE 4\phase4-auraclinic-db-cloudflare
-plugins: anyio-4.16.0
 collecting ... collected 5 items
 
 scripts/test_db_integrity.py::test_01_concurrency_overlap_exclusion_and_cancellation_release PASSED [ 20%]
@@ -12,28 +8,19 @@ scripts/test_db_integrity.py::test_04_multi_branch_rls_real_jwt PASSED   [ 80%]
 scripts/test_db_integrity.py::test_05_rpc_reporting_accuracy_and_timezone_boundary PASSED [100%]
 
 ============================== warnings summary ===============================
-scripts/test_db_integrity.py::test_02_historical_snapshot_and_soft_delete
 scripts/test_db_integrity.py::test_04_multi_branch_rls_real_jwt
 scripts/test_db_integrity.py::test_04_multi_branch_rls_real_jwt
 scripts/test_db_integrity.py::test_04_multi_branch_rls_real_jwt
 scripts/test_db_integrity.py::test_05_rpc_reporting_accuracy_and_timezone_boundary
-  C:\Users\Bùi Yến\Downloads\PHASE 4\phase4-auraclinic-db-cloudflare\.venv\Lib\site-packages\supabase\_sync\client.py:320: DeprecationWarning: The 'timeout' parameter is deprecated. Please configure it in the http client instead.
+  .venv\Lib\site-packages\supabase\_sync\client.py:320: DeprecationWarning: The 'timeout' parameter is deprecated. Please configure it in the http client instead.
     return SyncPostgrestClient(
 
-scripts/test_db_integrity.py::test_02_historical_snapshot_and_soft_delete
 scripts/test_db_integrity.py::test_04_multi_branch_rls_real_jwt
 scripts/test_db_integrity.py::test_04_multi_branch_rls_real_jwt
 scripts/test_db_integrity.py::test_04_multi_branch_rls_real_jwt
 scripts/test_db_integrity.py::test_05_rpc_reporting_accuracy_and_timezone_boundary
-  C:\Users\Bùi Yến\Downloads\PHASE 4\phase4-auraclinic-db-cloudflare\.venv\Lib\site-packages\supabase\_sync\client.py:320: DeprecationWarning: The 'verify' parameter is deprecated. Please configure it in the http client instead.
+  .venv\Lib\site-packages\supabase\_sync\client.py:320: DeprecationWarning: The 'verify' parameter is deprecated. Please configure it in the http client instead.
     return SyncPostgrestClient(
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-=================================== PASSES ====================================
-=========================== short test summary info ===========================
-PASSED scripts/test_db_integrity.py::test_01_concurrency_overlap_exclusion_and_cancellation_release
-PASSED scripts/test_db_integrity.py::test_02_historical_snapshot_and_soft_delete
-PASSED scripts/test_db_integrity.py::test_03_anti_delete_immutable_ledger_and_over_refund_guard
-PASSED scripts/test_db_integrity.py::test_04_multi_branch_rls_real_jwt
-PASSED scripts/test_db_integrity.py::test_05_rpc_reporting_accuracy_and_timezone_boundary
-======================= 5 passed, 10 warnings in 20.32s =======================
+======================= 5 passed, 8 warnings in 41.42s ========================

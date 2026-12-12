@@ -17,6 +17,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 import psycopg
@@ -40,6 +41,13 @@ def load_config() -> dict[str, str]:
         if not val:
             raise RuntimeError(f"Missing required environment variable: {k}")
         cfg[k] = val
+    ref = "pfxnkgtchtnglqborrzx"
+    db = urlsplit(cfg["DATABASE_URL"])
+    if cfg["SUPABASE_URL"].rstrip("/") != f"https://{ref}.supabase.co" or not (
+        db.hostname == f"db.{ref}.supabase.co"
+        or ((db.hostname or "").endswith(".pooler.supabase.com") and db.username == f"postgres.{ref}")
+    ):
+        raise RuntimeError("Unexpected AuraClinic project reference")
     return cfg
 
 
@@ -198,8 +206,7 @@ def independent_repeat_rate(
     }
 
 
-def main() -> int:
-    cfg = load_config()
+def sign_in(cfg):
     sb = create_client(cfg["SUPABASE_URL"], cfg["SUPABASE_ANON_KEY"])
     auth_res = sb.auth.sign_in_with_password(
         {"email": cfg["HQ_ADMIN_EMAIL"], "password": cfg["HQ_ADMIN_PASSWORD"]}
@@ -207,21 +214,55 @@ def main() -> int:
     if not auth_res.session:
         raise RuntimeError("Failed to sign in as HQ Admin for KPI verification.")
 
-    with psycopg.connect(cfg["DATABASE_URL"]) as conn:
+    return sb, auth_res.user.id
+
+
+def main() -> int:
+    cfg = load_config()
+    sb, _ = sign_in(cfg)
+    with psycopg.connect(cfg["DATABASE_URL"], prepare_threshold=None) as conn:
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         with conn.cursor() as cur:
             cur.execute("SELECT id, code, name FROM public.branches ORDER BY id;")
             branches = [(int(r[0]), r[1], r[2]) for r in cur.fetchall()]
 
-        scenarios: list[tuple[str, date, date, int | None]] = [
-            ("Toàn chuỗi — Cả năm 2026", date(2026, 1, 1), date(2026, 12, 31), None),
-            ("Toàn chuỗi — Quý 3/2026 (sau điều chỉnh giá)", date(2026, 7, 1), date(2026, 9, 30), None),
-            ("Toàn chuỗi — Khoảng không có dữ liệu (2024)", date(2024, 1, 1), date(2024, 1, 31), None),
+        periods = [
+            (date(2026, 1, 1), date(2026, 12, 31)),
+            (date(2026, 7, 1), date(2026, 9, 30)),
+            (date(2024, 1, 1), date(2024, 1, 31)),
+            (date(2026, 6, 30), date(2026, 6, 30)),
+            (date(2026, 7, 1), date(2026, 7, 1)),
+            (date(2025, 12, 31), date(2026, 1, 2)),
+            (date(2026, 12, 31), date(2027, 1, 1)),
         ]
-        for bid, code, name in branches:
-            scenarios.append((f"Chi nhánh {code} ({name}) — Cả năm 2026", date(2026, 1, 1), date(2026, 12, 31), bid))
+        scenarios = [
+            (f"{code} · {start} … {end}", start, end, bid)
+            for bid, code, _ in [(None, "Toàn chuỗi", ""), *branches]
+            for start, end in periods
+        ]
+
+        coverage = conn.execute("""
+            SELECT count(*) FILTER (WHERE status='cancelled'),
+                   count(*) FILTER (WHERE status IN ('booked','deposit_paid')),
+                   count(*) FILTER (WHERE status='completed' AND services.n > 1),
+                   count(*) FILTER (WHERE status='completed' AND services.changed),
+                   (SELECT count(*) FROM public.payment_transactions
+                     WHERE transaction_type='refund' AND transacted_at >= '2026-01-01 00:00+07'
+                       AND transacted_at < '2027-01-01 00:00+07')
+            FROM public.appointments a
+            JOIN (SELECT appointment_id, count(*) n,
+                         bool_or(unit_price_snapshot <> current_price) changed
+                    FROM public.appointment_items i JOIN public.services s ON s.id=i.service_id
+                   GROUP BY appointment_id) services ON services.appointment_id=a.id
+            WHERE start_time >= '2026-01-01 00:00+07' AND start_time < '2027-01-01 00:00+07'
+        """).fetchone()
 
         report_lines = [
             "# AuraClinic Phase 4A — Independent KPI Verification Report",
+            "",
+            f"Năm 2026 có {coverage[0]} lịch hủy, {coverage[1]} lịch đang mở, "
+            f"{coverage[2]} lịch hoàn thành nhiều dịch vụ, {coverage[3]} lịch hoàn thành "
+            f"có giá khác giá hiện tại và {coverage[4]} khoản hoàn tiền.",
             "",
             f"- **Thời điểm đối soát:** `{datetime.now(VN_TZ).strftime('%Y-%m-%d %H:%M:%S %z')}`",
             "- **Phương thức gọi RPC:** Supabase PostgREST RPC bằng JWT `hq_admin` thật (`rpc_net_revenue`, `rpc_top_practitioners`, `rpc_repeat_customer_rate`).",
@@ -233,7 +274,7 @@ def main() -> int:
             "|---|---|---:|---:|---:|---:|---:|---|",
         ]
 
-        mismatches = 0
+        mismatches = int(len(branches) != 3 or not all(coverage))
 
         for label, d_from, d_to, bid in scenarios:
             rpc_row = sb.rpc(
@@ -244,6 +285,9 @@ def main() -> int:
             diff = int(rpc_row["net_revenue"]) - py_res["net_revenue"]
             ok = (
                 diff == 0
+                and rpc_row["branch_id"] == bid
+                and int(rpc_row["transaction_count"]) == py_res["transaction_count"]
+                and (d_from.year != 2024 or py_res["transaction_count"] == 0)
                 and int(rpc_row["total_collected"]) == py_res["total_collected"]
                 and int(rpc_row["total_refund"]) == py_res["total_refund"]
                 and int(rpc_row["total_deposit"]) == py_res["total_deposit"]
@@ -260,27 +304,22 @@ def main() -> int:
             "",
             "## 2. Đối chiếu KPI 2 — Top chuyên viên (`rpc_top_practitioners`)",
             "",
-            "| Phạm vi | Số dòng RPC | Khớp hoàn toàn Ranking, Count & Revenue Snapshot | Trạng thái |",
-            "|---|---:|---|---|",
+            "| Phạm vi | Số dòng RPC | Số dòng khác Python | Trạng thái |",
+            "|---|---:|---:|---|",
         ])
 
         for label, d_from, d_to, bid in scenarios:
             rpc_rows = sb.rpc(
                 "rpc_top_practitioners",
-                {"p_from_date": d_from.isoformat(), "p_to_date": d_to.isoformat(), "p_branch_id": bid, "p_limit": 10},
+                {"p_from_date": d_from.isoformat(), "p_to_date": d_to.isoformat(), "p_branch_id": bid, "p_limit": 100},
             ).execute().data
-            py_rows = independent_top_practitioners(conn, d_from, d_to, bid, limit=10)
-            ok = len(rpc_rows) == len(py_rows) and all(
-                int(r["rank_position"]) == p["rank_position"]
-                and int(r["practitioner_id"]) == p["practitioner_id"]
-                and int(r["completed_count"]) == p["completed_count"]
-                and int(r["completed_revenue"]) == p["completed_revenue"]
-                for r, p in zip(rpc_rows, py_rows)
-            )
+            py_rows = independent_top_practitioners(conn, d_from, d_to, bid, limit=100)
+            diff = abs(len(rpc_rows) - len(py_rows)) + sum(r != p for r, p in zip(rpc_rows, py_rows))
+            ok = diff == 0 and (d_from.year != 2024 or not py_rows)
             if not ok:
                 mismatches += 1
             report_lines.append(
-                f"| {label} | {len(rpc_rows)} | {'100% Exact Match' if ok else 'MISMATCH'} | **{'PASS' if ok else 'FAIL'}** |"
+                f"| {label} | {len(rpc_rows)} | {diff} | **{'PASS' if ok else 'FAIL'}** |"
             )
 
         # Include actual Top 5 sample for chain-wide 2026
@@ -315,10 +354,12 @@ def main() -> int:
                 {"p_from_date": d_from.isoformat(), "p_to_date": d_to.isoformat(), "p_branch_id": bid},
             ).execute().data[0]
             py_res = independent_repeat_rate(conn, d_from, d_to, bid)
-            rpc_rate = Decimal(str(rpc_row["repeat_rate_percent"])).quantize(Decimal("0.01"))
+            rpc_rate = Decimal(str(rpc_row["repeat_rate_percent"]))
             diff = rpc_rate - py_res["repeat_rate_percent"]
             ok = (
                 int(rpc_row["total_customers"]) == py_res["total_customers"]
+                and rpc_row["branch_id"] == bid
+                and (d_from.year != 2024 or py_res["total_customers"] == 0)
                 and int(rpc_row["repeat_customers"]) == py_res["repeat_customers"]
                 and diff == Decimal("0.00")
             )

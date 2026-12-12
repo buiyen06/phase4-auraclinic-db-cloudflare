@@ -1,74 +1,49 @@
-"""
-AuraClinic Phase 4A — EXPLAIN (ANALYZE, BUFFERS) Performance Benchmark
-File: scripts/benchmark_queries.py
+"""Phase 4A: isolated before/after plans plus live authenticated RPC plans.
 
-Measures real PostgreSQL execution plans on the 10,000-row dataset BEFORE and AFTER
-adding reporting/composite/partial covering indexes:
-- Never sets enable_seqscan = off.
-- Never drops PK, UNIQUE, or Exclusion Constraints.
-- Runs identical SQL queries & parameters across 5 iterations per phase.
-- Saves verbatim plans to docs/explain_before.txt and docs/explain_after.txt.
+The two unlogged tables exist only inside a rolled-back transaction.
+They use shared buffers, unlike session-local temporary tables.
 """
 
 from __future__ import annotations
 
-import os
+import json
 import re
 import statistics
 import sys
-import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from pathlib import Path
 
-from dotenv import load_dotenv
 import psycopg
-
-VN_TZ = timezone(timedelta(hours=7))
-
-REPORTING_INDEX_NAMES = [
-    "idx_pt_branch_transacted_inc",
-    "idx_pt_transacted_inc",
-    "idx_appointments_completed_branch_start_inc",
-    "idx_appointments_completed_start_inc",
-    "idx_appointments_branch_start",
-]
+from verify_kpis import VN_TZ, load_config, sign_in
 
 CREATE_INDEX_STATEMENTS = [
     """
-    CREATE INDEX IF NOT EXISTS idx_appointments_branch_start
-        ON public.appointments (branch_id, start_time DESC);
+    CREATE INDEX idx_appointments_branch_start
+        ON phase4a_bench.appointments (branch_id, start_time DESC);
     """,
     """
-    CREATE INDEX IF NOT EXISTS idx_pt_branch_transacted_inc
-        ON public.payment_transactions (branch_id, transacted_at)
+    CREATE INDEX idx_pt_branch_transacted_inc
+        ON phase4a_bench.payment_transactions (branch_id, transacted_at)
         INCLUDE (transaction_type, amount);
     """,
     """
-    CREATE INDEX IF NOT EXISTS idx_pt_transacted_inc
-        ON public.payment_transactions (transacted_at)
-        INCLUDE (transaction_type, amount);
+    CREATE INDEX idx_pt_transacted_inc
+        ON phase4a_bench.payment_transactions (transacted_at)
+        INCLUDE (branch_id, transaction_type, amount);
     """,
     """
-    CREATE INDEX IF NOT EXISTS idx_appointments_completed_branch_start_inc
-        ON public.appointments (branch_id, start_time)
+    CREATE INDEX idx_appointments_completed_branch_start_inc
+        ON phase4a_bench.appointments (branch_id, start_time)
         INCLUDE (practitioner_id, customer_id, total_amount)
         WHERE status = 'completed';
     """,
     """
-    CREATE INDEX IF NOT EXISTS idx_appointments_completed_start_inc
-        ON public.appointments (start_time)
+    CREATE INDEX idx_appointments_completed_start_inc
+        ON phase4a_bench.appointments (start_time)
         INCLUDE (branch_id, practitioner_id, customer_id, total_amount)
         WHERE status = 'completed';
     """,
 ]
-
-
-def get_db_url() -> str:
-    load_dotenv()
-    db_url = os.getenv("DATABASE_URL", "").strip()
-    if not db_url:
-        raise RuntimeError("DATABASE_URL is missing in .env.")
-    return db_url
 
 
 def extract_timing(plan_lines: list[str]) -> tuple[float | None, float | None]:
@@ -84,11 +59,9 @@ def extract_timing(plan_lines: list[str]) -> tuple[float | None, float | None]:
     return planning_ms, execution_ms
 
 
-def run_benchmark_suite(
-    conn: psycopg.Connection, q1_branch_id: int, phase_title: str
-) -> tuple[str, dict[str, dict[str, object]]]:
+def report_queries(q1_branch_id: int):
     # Exact SQL statements equivalent to the 3 Reporting RPCs for branch Q1 (half-open Q3/2026)
-    queries = [
+    return [
         (
             "KPI 1: Net Revenue (Branch Q1, 2026-07-01 .. 2026-09-30 Asia/Ho_Chi_Minh)",
             f"""
@@ -129,7 +102,7 @@ def run_benchmark_suite(
             )
             SELECT
                 DENSE_RANK() OVER (
-                    ORDER BY agg.completed_revenue DESC, agg.completed_count DESC, agg.practitioner_id ASC
+                    ORDER BY agg.completed_revenue DESC, agg.completed_count DESC
                 )::BIGINT AS rank_position,
                 agg.practitioner_id,
                 p.full_name,
@@ -172,120 +145,103 @@ def run_benchmark_suite(
         ),
     ]
 
-    output_blocks = [
-        f"================================================================================",
-        f"AURACLINIC PHASE 4A — {phase_title}",
-        f"Timestamp (VN): {datetime.now(VN_TZ).strftime('%Y-%m-%d %H:%M:%S %z')}",
-        f"================================================================================",
-        "",
-    ]
 
-    summary: dict[str, dict[str, object]] = {}
+def measure(conn, queries, output, expected=None):
+    answers, medians = [], []
+    for title, statement in queries:
+        output.extend(["", f"### {title}", statement.strip(), ""])
+        # One warm-up to verify identical output before timing.
+        result = conn.execute(statement.replace("EXPLAIN (ANALYZE, BUFFERS)", "")).fetchall()
+        if expected is not None and expected[len(answers)] != result:
+            raise ValueError(f"Different results for {title}")
+        answers.append(result)
+        times = []
+        for run in range(1, 6):
+            lines = [r[0] for r in conn.execute(statement)]
+            planning, execution = extract_timing(lines)
+            if planning is None or execution is None:
+                raise ValueError("Missing PostgreSQL timing")
+            times.append(execution)
+            output.extend([f"Run {run}", *lines, ""])
+        medians.append(statistics.median(times))
+        summary = f"{title} | Median: {medians[-1]} ms | Runs: {times}"
+        output.append(summary)
+        print(summary)
+    return answers, medians
 
+
+def copy_frozen(conn, table):
+    # A new CTAS heap lacks visibility-map bits until vacuum. COPY FREEZE builds
+    # an all-visible copy safely without VACUUM or committing the transaction.
     with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT tablename, indexname, indexdef
-            FROM pg_indexes
-            WHERE schemaname = 'public'
-              AND tablename IN ('appointments', 'payment_transactions')
-            ORDER BY tablename, indexname;
-            """
-        )
-        output_blocks.append("--- Active Indexes on appointments & payment_transactions ---")
-        for tbl, idx_name, idx_def in cur.fetchall():
-            output_blocks.append(f"  {tbl}.{idx_name}: {idx_def}")
-        output_blocks.append("")
-
-        for title, sql in queries:
-            exec_times: list[float] = []
-            plan_times: list[float] = []
-            client_rtts: list[float] = []
-            last_plan_lines: list[str] = []
-
-            for run_idx in range(5):
-                t0 = time.perf_counter()
-                cur.execute(sql)
-                lines = [r[0] for r in cur.fetchall()]
-                rtt_ms = (time.perf_counter() - t0) * 1000.0
-                client_rtts.append(rtt_ms)
-                p_ms, e_ms = extract_timing(lines)
-                if p_ms is not None:
-                    plan_times.append(p_ms)
-                if e_ms is not None:
-                    exec_times.append(e_ms)
-                last_plan_lines = lines
-
-            summary[title] = {
-                "exec_runs_ms": exec_times,
-                "exec_median_ms": round(statistics.median(exec_times), 3) if exec_times else None,
-                "exec_min_ms": round(min(exec_times), 3) if exec_times else None,
-                "plan_median_ms": round(statistics.median(plan_times), 3) if plan_times else None,
-                "client_rtt_median_ms": round(statistics.median(client_rtts), 2),
-            }
-
-            output_blocks.append(f"### {title}")
-            output_blocks.append(
-                f"5-Run PostgreSQL Execution Time (ms): {exec_times} | Median={summary[title]['exec_median_ms']} ms | "
-                f"Client+Network RTT Median={summary[title]['client_rtt_median_ms']} ms"
-            )
-            output_blocks.append("")
-            output_blocks.extend(last_plan_lines)
-            output_blocks.append("")
-
-    return "\n".join(output_blocks) + "\n", summary
+        cur.execute(f"CREATE UNLOGGED TABLE phase4a_bench.{table} (LIKE public.{table})")
+        with cur.copy(f"COPY pg_temp.{table} TO STDOUT (FORMAT BINARY)") as reader:
+            data = b"".join(reader)
+        with cur.copy(f"COPY phase4a_bench.{table} FROM STDIN (FORMAT BINARY, FREEZE)") as writer:
+            writer.write(data)
 
 
-def main() -> int:
-    db_url = get_db_url()
-    docs_dir = Path("docs")
-    docs_dir.mkdir(parents=True, exist_ok=True)
-
-    with psycopg.connect(db_url, autocommit=True) as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) FROM public.appointments;")
-            appt_count = int(cur.fetchone()[0])
-            if appt_count < 10000:
-                print(f"[ABORT] Expected >= 10,000 appointments before benchmarking, found {appt_count}.")
-                return 1
-
-            cur.execute("SELECT id FROM public.branches WHERE code = 'Q1_HCM';")
-            q1_id = int(cur.fetchone()[0])
-
-            # Step 1: Temporarily drop ONLY the 5 reporting/partial optimization indexes
-            # (NEVER drop PK, UNIQUE, or excl_appointments_no_overlap)
-            print("Dropping reporting optimization indexes to measure baseline (BEFORE)...")
-            for idx_name in REPORTING_INDEX_NAMES:
-                cur.execute(f"DROP INDEX IF EXISTS public.{idx_name};")
-            cur.execute("VACUUM ANALYZE public.payment_transactions;")
-            cur.execute("VACUUM ANALYZE public.appointments;")
-
-        before_txt, before_summary = run_benchmark_suite(conn, q1_id, "EXPLAIN BEFORE OPTIMIZATION (NO REPORTING INDEXES)")
-        (docs_dir / "explain_before.txt").write_text(before_txt, encoding="utf-8")
-        print("Saved docs/explain_before.txt")
-
-        # Step 2: Re-create all reporting covering & partial indexes cleanly
-        print("Creating covering & partial reporting indexes (AFTER)...")
-        with conn.cursor() as cur:
-            for stmt in CREATE_INDEX_STATEMENTS:
-                cur.execute(stmt)
-            cur.execute("VACUUM ANALYZE public.payment_transactions;")
-            cur.execute("VACUUM ANALYZE public.appointments;")
-
-        after_txt, after_summary = run_benchmark_suite(conn, q1_id, "EXPLAIN AFTER OPTIMIZATION (WITH COVERING & PARTIAL INDEXES)")
-        (docs_dir / "explain_after.txt").write_text(after_txt, encoding="utf-8")
-        print("Saved docs/explain_after.txt")
-
-    print("\n--- BENCHMARK COMPARISON SUMMARY ---")
-    all_under_25 = True
-    for title in before_summary:
-        b_med = before_summary[title]["exec_median_ms"]
-        a_med = after_summary[title]["exec_median_ms"]
-        if a_med is None or float(a_med) >= 25.0:
-            all_under_25 = False
-        print(f"  {title}\n    BEFORE Median: {b_med} ms  -->  AFTER Median: {a_med} ms")
-
-    return 0 if all_under_25 else 1
+def main():
+    config = load_config()
+    _, user_id = sign_in(config)
+    before, after = [], []
+    with psycopg.connect(config["DATABASE_URL"], prepare_threshold=None) as conn, conn.transaction(force_rollback=True):
+        conn.execute("SET LOCAL statement_timeout = '20s'")
+        branch = int(conn.execute("SELECT id FROM public.branches WHERE code='Q1_HCM'").fetchone()[0])
+        conn.execute("CREATE SCHEMA phase4a_bench")
+        conn.execute("""
+            CREATE TEMP TABLE appointments AS
+            SELECT * FROM public.appointments WHERE notes='Seeded appointment' ORDER BY id
+        """)
+        conn.execute("""
+            CREATE TEMP TABLE payment_transactions AS
+            SELECT t.* FROM public.payment_transactions t
+            JOIN pg_temp.appointments a ON a.id=t.appointment_id ORDER BY t.id
+        """)
+        counts = []
+        for table in ("appointments", "payment_transactions"):
+            copy_frozen(conn, table)
+            conn.execute(f"ANALYZE phase4a_bench.{table}")
+            counts.append(conn.execute(f"SELECT count(*) FROM phase4a_bench.{table}").fetchone()[0])
+        if counts[0] != 10000:
+            raise ValueError(f"Expected 10000 seed appointments, found {counts[0]}")
+        header = [
+            f"Supabase AuraClinic | {datetime.now(VN_TZ).isoformat()}",
+            f"Isolated unlogged copies | appointments={counts[0]}, payments={counts[1]}",
+            "Shared buffers | COPY FREEZE | same data and statistics | warm-up + 5 timed runs",
+        ]
+        queries = report_queries(branch)
+        isolated = [(t, s.replace("public.appointments", "phase4a_bench.appointments")
+                         .replace("public.payment_transactions", "phase4a_bench.payment_transactions"))
+                    for t, s in queries]
+        before.extend([*header, "BEFORE | no indexes on either copy"])
+        answers, _ = measure(conn, isolated, before)
+        after.extend([*header, "AFTER | reporting indexes on both copies"])
+        for ddl in CREATE_INDEX_STATEMENTS:
+            conn.execute(ddl)
+            after.append(ddl.strip())
+        _, times = measure(conn, isolated, after, answers)
+        after.append("Verified identical result sets before and after.")
+        live_count = conn.execute("SELECT count(*) FROM public.appointments").fetchone()[0]
+        after.append(f"Public SQL | appointments={live_count} | actual indexes")
+        live_answers, live_times = measure(conn, queries, after)
+        # PostgreSQL EXPLAIN requires a SQL session. Use the signed-in HQ subject.
+        # verify_kpis.py separately tests PostgREST with the actual bearer token.
+        conn.execute("SET LOCAL ROLE authenticated")
+        conn.execute("SELECT set_config('request.jwt.claims', %s, true)",
+                     (json.dumps({"sub": str(user_id), "role": "authenticated"}),))
+        after.append("Public RPC | authenticated role, HQ subject | Q1, Q3/2026")
+        calls = [
+            (name, f"EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM public.{name}('2026-07-01','2026-09-30',{branch})")
+            for name in ("rpc_net_revenue", "rpc_top_practitioners", "rpc_repeat_customer_rate")
+        ]
+        _, rpc_times = measure(conn, calls, after, live_answers)
+        after.append("Verified identical live SQL and RPC result sets.")
+    for phase, output in (("before", before), ("after", after)):
+        path = Path("docs") / f"explain_{phase}.txt"
+        path.write_text("\n".join(output) + "\n", encoding="utf-8")
+        print(f"Saved {path}")
+    return int(max(times + live_times + rpc_times) >= 25)
 
 
 if __name__ == "__main__":

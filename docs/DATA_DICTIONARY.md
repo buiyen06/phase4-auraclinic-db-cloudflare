@@ -176,7 +176,7 @@ Tài liệu này giải thích chi tiết toàn bộ **10 bảng** và **3 kiể
 ## 8. Bảng `public.appointment_items` — Chi tiết dịch vụ & Snapshot lịch sử
 
 - **Mục đích:** Giải quyết quan hệ **N–N** giữa `appointments` và `services`, đồng thời "đóng băng" tên, giá và thời lượng của dịch vụ tại đúng thời điểm khách đặt lịch.
-- **Bảo vệ bất biến:** Trigger `trg_appointment_items_protect_snapshot` chặn mọi câu lệnh `DELETE` và chặn `UPDATE` các cột snapshot sau khi đã tạo.
+- **Bảo vệ bất biến:** Trigger `trg_appointment_items_no_row_mutation` chặn mọi câu lệnh `DELETE` và chặn `UPDATE` các cột snapshot sau khi đã tạo.
 
 | Cột | Kiểu dữ liệu | Ràng buộc | Ý nghĩa |
 |---|---|---|---|

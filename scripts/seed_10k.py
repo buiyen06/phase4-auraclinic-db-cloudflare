@@ -14,7 +14,6 @@ Design guarantees:
 
 from __future__ import annotations
 
-import os
 import random
 import sys
 from dataclasses import dataclass
@@ -22,7 +21,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from dotenv import load_dotenv
+from isolated import verified_url
 import psycopg
 
 SEED = 20260401
@@ -153,16 +152,6 @@ class PlannedAppt:
     payment_method: str
     cancel_reason: str | None
     items: list[tuple[int, int, str, int, int]]  # (service_id, seq, name, price, dur)
-
-
-def get_db_url() -> str:
-    load_dotenv()
-    db_url = os.getenv("DATABASE_URL", "").strip()
-    if not db_url:
-        raise RuntimeError(
-            "DATABASE_URL is missing in .env. Please configure local .env before running seed_10k.py."
-        )
-    return db_url
 
 
 def generate_customers(rng: random.Random, count: int) -> list[tuple[str, str, str]]:
@@ -555,10 +544,12 @@ def insert_appointment_batch(cur: psycopg.Cursor[Any], batch: list[PlannedAppt])
 
 def main() -> int:
     rng = random.Random(SEED)
-    db_url = get_db_url()
+    db_url = verified_url()
 
     with psycopg.connect(db_url, autocommit=False) as conn:
         with conn.cursor() as cur:
+            # Serialize seed jobs and commit the entire dataset atomically.
+            cur.execute("SELECT pg_advisory_xact_lock(20260401)")
             cur.execute("SELECT COUNT(*) FROM public.appointments;")
             existing_appts = cur.fetchone()[0]
             if existing_appts >= TARGET_APPOINTMENTS:
@@ -573,6 +564,12 @@ def main() -> int:
                     "Refusing to truncate or duplicate. Inspect database manually."
                 )
                 return 1
+
+            cur.execute("""SELECT EXISTS (SELECT FROM public.branches)
+                           OR EXISTS (SELECT FROM public.customers)
+                           OR EXISTS (SELECT FROM public.services)""")
+            if cur.fetchone()[0]:
+                raise RuntimeError("Existing catalog or customers. Refusing to mix datasets.")
 
             # 1. Seed 3 branches
             cur.executemany(
@@ -646,7 +643,6 @@ def main() -> int:
 
             cur.execute("SELECT id FROM public.customers ORDER BY id;")
             customer_ids = [r[0] for r in cur.fetchall()]
-            conn.commit()
             print(f"Seeded reference data: {len(branch_ids)} branches, {len(all_pracs)} practitioners, "
                   f"{len(services_phase1_rows)} services, {len(customer_ids)} customers.")
 
@@ -676,8 +672,7 @@ def main() -> int:
             batch = phase1_planned[offset : offset + BATCH_SIZE]
             with conn.cursor() as cur:
                 insert_appointment_batch(cur, batch)
-            conn.commit()
-            print(f"Committed Phase 1 batch: {offset + len(batch)}/{len(phase1_planned)}")
+            print(f"Prepared Phase 1 batch: {offset + len(batch)}/{len(phase1_planned)}")
 
         # 6. Mid-year business events: price increases, service Soft Delete, and 1 practitioner resigning
         with conn.cursor() as cur:
@@ -714,7 +709,6 @@ def main() -> int:
                 """
             )
             services_pool_phase2 = cur.fetchall()
-        conn.commit()
         print("Applied H2 catalog price adjustments, 2 Soft Deleted services, and 1 resigned practitioner.")
 
         # 7. Plan & Insert Phase 2 (H2 2026: July 1 - Dec 6, 2026) using updated prices & active catalog
@@ -739,13 +733,11 @@ def main() -> int:
             batch = phase2_planned[offset : offset + BATCH_SIZE]
             with conn.cursor() as cur:
                 insert_appointment_batch(cur, batch)
-            conn.commit()
-            print(f"Committed Phase 2 batch: {offset + len(batch)}/{len(phase2_planned)}")
+            print(f"Prepared Phase 2 batch: {offset + len(batch)}/{len(phase2_planned)}")
 
         # 8. Refresh planner statistics
         with conn.cursor() as cur:
             cur.execute("ANALYZE;")
-        conn.commit()
 
         # 9. Print actual table counts
         with conn.cursor() as cur:

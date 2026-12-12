@@ -8,23 +8,14 @@ and writes the verified report to docs/seed_summary.md.
 
 from __future__ import annotations
 
-import os
 import sys
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
-from dotenv import load_dotenv
+from isolated import verified_url
 import psycopg
 
 VN_TZ = timezone(timedelta(hours=7))
-
-
-def get_db_url() -> str:
-    load_dotenv()
-    db_url = os.getenv("DATABASE_URL", "").strip()
-    if not db_url:
-        raise RuntimeError("DATABASE_URL is missing in .env.")
-    return db_url
 
 
 def run_checks(conn: psycopg.Connection) -> tuple[dict[str, object], list[tuple[str, int, str]]]:
@@ -50,6 +41,13 @@ def run_checks(conn: psycopg.Connection) -> tuple[dict[str, object], list[tuple[
             table_counts[tbl] = int(cur.fetchone()[0])
         metrics["table_counts"] = table_counts
 
+        cur.execute("""SELECT count(*) FROM public.appointments
+                     WHERE start_time >= '2026-01-01 00:00+07' AND start_time < '2027-01-01 00:00+07'""")
+        metrics["seed"] = cur.fetchone()[0]
+        cur.execute("""SELECT count(*) FROM (SELECT changed_at < lag(changed_at)
+                     OVER (PARTITION BY appointment_id ORDER BY id) AS reversed
+                     FROM public.status_history) h WHERE reversed""")
+        metrics["inversions"] = cur.fetchone()[0]
         # 2. Appointments by status
         cur.execute(
             "SELECT status::TEXT, COUNT(*) FROM public.appointments GROUP BY status ORDER BY status;"
@@ -89,6 +87,31 @@ def run_checks(conn: psycopg.Connection) -> tuple[dict[str, object], list[tuple[
 
         # 5. Integrity anomaly queries (every check MUST return 0)
         integrity_queries = [
+            ("Seed cohort", "SELECT abs(10000 - count(*)) FROM public.appointments WHERE start_time >= '2026-01-01 00:00+07' AND start_time < '2027-01-01 00:00+07'", "Absolute difference from target."),
+            ("Status timeline", """
+                SELECT count(*) FROM (
+                    SELECT old_status, new_status, effective_at,
+                           lag(new_status) OVER w AS previous_status,
+                           lag(effective_at) OVER w AS previous_time
+                    FROM public.status_timeline
+                    WINDOW w AS (PARTITION BY appointment_id ORDER BY id)
+                ) h WHERE effective_at < previous_time OR old_status IS DISTINCT FROM previous_status
+                       OR (previous_status IS NULL AND new_status <> 'booked')
+                """, "Business times and state chain after reconciling deposit timestamps."),
+            ("Missing history", "SELECT count(*) FROM public.appointments a WHERE NOT EXISTS (SELECT FROM public.status_history h WHERE h.appointment_id=a.id)", "Every booking has history."),
+            ("Invalid customer or branch link", """
+                SELECT count(*) FROM public.appointments a
+                LEFT JOIN public.customers c ON c.id=a.customer_id
+                LEFT JOIN public.branches b ON b.id=a.branch_id
+                LEFT JOIN public.practitioners p ON p.id=a.practitioner_id
+                WHERE c.id IS NULL OR b.id IS NULL OR p.id IS NULL OR c.phone_normalized IS NULL
+                """, "Required customer, practitioner and branch."),
+            ("Child branch mismatch", """
+                SELECT count(*) FROM (SELECT appointment_id,branch_id FROM public.payment_transactions
+                    UNION ALL SELECT appointment_id,branch_id FROM public.status_history) t
+                JOIN public.appointments a ON a.id=t.appointment_id
+                WHERE a.branch_id IS DISTINCT FROM t.branch_id""", "Ledger and audit scope."),
+
             (
                 "Duplicate normalized customer phones",
                 """
@@ -275,7 +298,9 @@ def write_seed_summary(metrics: dict[str, object], anomalies: list[tuple[str, in
         "# AuraClinic Phase 4A — Seed & Data Integrity Summary",
         "",
         f"- **Thời điểm kiểm tra thực tế:** `{now_vn}`",
-        f"- **Tổng số lỗi toàn vẹn phát hiện:** `{total_anomalies}`",
+        f"- **Tập lịch năm 2026** gồm {metrics['seed']:,} lịch.",
+        f"- **Nhật ký gốc** có {metrics['inversions']:,} mốc thời gian đi lùi do giờ nhập cọc. Giữ nguyên lịch sử và kiểm tra thời gian nghiệp vụ qua `status_timeline.effective_at`.",
+        f"- **Tổng số vi phạm trong các kiểm tra bên dưới** là `{total_anomalies}`.",
         "",
         "## 1. Số lượng bản ghi thực tế từng bảng",
         "",
@@ -328,8 +353,9 @@ def write_seed_summary(metrics: dict[str, object], anomalies: list[tuple[str, in
 
 
 def main() -> int:
-    db_url = get_db_url()
+    db_url = verified_url()
     with psycopg.connect(db_url) as conn:
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         metrics, anomalies = run_checks(conn)
 
     out_path = write_seed_summary(metrics, anomalies)
