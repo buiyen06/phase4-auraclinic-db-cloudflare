@@ -1,22 +1,31 @@
-# AuraClinic · Phase 4A
+# AuraClinic · PostgreSQL trên Supabase
 
-Cơ sở dữ liệu PostgreSQL cho ba chi nhánh phòng khám. Phạm vi gồm đặt lịch nhiều dịch vụ, lịch sử giá, thu cọc, hoàn tiền, phân quyền Supabase Auth và ba báo cáo quản trị.
+Phase 4A quản lý lịch hẹn nhiều dịch vụ tại ba chi nhánh. PostgreSQL kiểm soát khoảng giờ của chuyên viên, giữ giá tại thời điểm đặt và ghi riêng từng giao dịch thu, hoàn. Supabase Auth và chính sách bảo mật theo dòng (RLS) giới hạn quyền theo chi nhánh.
 
-**[Hồ sơ thiết kế và bốn câu hỏi bảo vệ](DB_ARCHITECTURE.md)** · [Từ điển dữ liệu](docs/DATA_DICTIONARY.md) · [Schema Visualizer](docs/db_schema_proof.png)
+## Hồ sơ bàn giao
 
-## Kết quả trên Supabase
-
-| Hạng mục | Bằng chứng ngày 12/12/2026 |
+| Thành phần | Nội dung |
 |---|---|
-| Schema | 10 bảng có RLS, 24 policy, 23 trigger, 34 index. Migration [001](supabase/migrations/001_auraclinic_schema.sql) và [002](supabase/migrations/002_booking_and_ledger_integrity.sql) |
-| [Dữ liệu](docs/seed_summary.md) | 10.000 lịch năm 2026, 3.000 khách, 18 dịch vụ. Tổng cộng 10.007 lịch do còn dữ liệu thử cũ |
-| [Kiểm thử](docs/pytest_results.txt) | 5 đạt, 0 lỗi, 0 bỏ qua. Có 8 cảnh báo thư viện |
-| [KPI](docs/KPI_VERIFICATION.md) | 84 phép đối chiếu khớp. Năm 2026 thực thu 5.349.290.000 đồng, tỷ lệ quay lại 66,45% |
-| [Trước](docs/explain_before.txt) và [sau tối ưu](docs/explain_after.txt) | Doanh thu Quận 1 quý III, trung vị 5 lần trên bản sao 10.000 lịch giảm từ 2,023 xuống 0,594 ms. RPC trên dữ liệu hiện hành mất 1,329 ms |
+| [Thiết kế hệ thống](DB_ARCHITECTURE.md) | ERD, toàn vẹn dữ liệu, phân quyền, bốn vấn đề thiết kế và kế hoạch thực thi |
+| [Từ điển dữ liệu](docs/DATA_DICTIONARY.md) | 10 bảng, 99 cột cơ sở, 3 kiểu liệt kê và view thời gian nghiệp vụ |
+| [Migration](supabase/README.md) | Thứ tự áp dụng, thay đổi quyền và giới hạn kiểm chứng cài đặt |
+| [Ma trận yêu cầu](.company/REQUIREMENTS.md) | Đối chiếu theo trang PDF và bằng chứng cho 40 tiêu chí |
+| [Ảnh Schema Visualizer](docs/db_schema_proof.png) | Mô hình 10 bảng trên Supabase |
 
-## Tái kiểm tra
+## Kết quả đã ghi nhận
 
-Dùng Python 3.13 và chạy từ thư mục gốc. Cấu hình cục bộ theo `.env.example` với kết nối PostgreSQL, URL dự án, khóa anon và hai tài khoản sandbox. Các script kiểm tra mã dự án AuraClinic. Bộ kiểm thử cần quyền tạo schema riêng. Không cần service role key.
+Bằng chứng ngày 12/12/2026 thuộc phiên bản [f6a5ab0](https://github.com/buiyen06/phase4-auraclinic-db-cloudflare/tree/f6a5ab076cf7bb17e1445ed8360031cb9f2006a7). Tập năm 2026 gồm 3 chi nhánh, 15 chuyên viên trong danh mục, 18 dịch vụ được sử dụng, 3.000 khách và 10.000 lịch. Tính cả dữ liệu thử cũ, cơ sở dữ liệu có 19 dịch vụ, 3.007 khách và 10.007 lịch.
+
+| Phép kiểm | Kết quả |
+|---|---|
+| [Dữ liệu](docs/seed_summary.md) | 18 kiểm tra không ghi nhận vi phạm theo quy tắc đối soát. Nhật ký gốc có 5.253 mốc đi lùi, được đối chiếu qua `status_timeline.effective_at`. |
+| [Pytest](docs/pytest_results.txt) | 5 bài đạt, 8 cảnh báo thư viện trong bản lưu |
+| [KPI](docs/KPI_VERIFICATION.md) | 84 đối chiếu khớp. Năm 2026 thực thu 5.349.290.000 đồng, tỷ lệ quay lại 66,45%. |
+| [Trước](docs/explain_before.txt) và [sau tối ưu](docs/explain_after.txt) | Quận 1 quý III/2026, trung vị truy vấn doanh thu trên bản sao 10.000 lịch giảm từ 2,023 xuống 0,594 ms. RPC trên dữ liệu hiện hành đạt 1,329 ms. |
+
+## Điều kiện vận hành
+
+Python 3.13 và [các phụ thuộc](requirements.txt) phục vụ seed, kiểm thử và đối soát. Cấu hình cục bộ theo `.env.example` gồm kết nối PostgreSQL, URL và mã dự án, khóa truy cập công khai cùng hai tài khoản thử nghiệm. Các script kiểm tra mã dự án AuraClinic. Kiểm thử RLS dùng phiên đăng nhập nhân sự. Tài khoản PostgreSQL cho kiểm thử cô lập cần quyền tạo schema.
 
 ```powershell
 python -m venv .venv
@@ -28,6 +37,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe scripts/benchmark_queries.py
 ```
 
-Với Supabase trống, áp dụng từng migration trong một transaction theo thứ tự 001 rồi 002. Chỉ chạy `scripts/seed_10k.py` khi khởi tạo dữ liệu mô phỏng. Gắn UUID của hai người dùng Auth đã xác nhận vào `staff_profiles` với vai trò HQ và quản lý Quận 1. Môi trường hiện tại đã có đủ dữ liệu và hai tài khoản.
+Các script đối soát và benchmark ghi lại tệp kết quả trong `docs/`. Các lệnh trên không bao gồm seed. [Quy trình khởi tạo](supabase/README.md) chỉ áp dụng cho dữ liệu trống.
 
-Nhật ký nhập cũ có 5.253 mốc thời gian đi lùi. Dùng `status_timeline.effective_at` để đọc thời gian nghiệp vụ đã đối chiếu với giao dịch cọc. Các dòng gốc được giữ nguyên.
+## Giới hạn nghiệm thu
+
+Bằng chứng hiện có ghi nhận việc chạy lại DDL trong schema cô lập trên dự án hiện hữu. Việc cài đặt nguyên bản migration 001 trên một dự án Supabase Free mới chưa được xác minh. [Bảng nghiệm thu](.company/ACCEPTANCE_CHECKLIST.md) ghi nhận các điều kiện còn mở, bao gồm quy tắc thanh toán đủ một lần khi chưa đặt cọc.
