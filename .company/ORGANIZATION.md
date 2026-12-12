@@ -17,5 +17,5 @@
 | 6 | QA & Database Testing | QA Manager, DB Tester, Python Automation | Xây dựng & chạy thật 5 bài pytest bắt buộc (`test_db_integrity.py`) trên Supabase |
 | 7 | Performance Engineering | PG Performance Engineer, Query Optimizer | Đo `EXPLAIN (ANALYZE, BUFFERS)` trước/sau Index, tối ưu truy vấn báo cáo `< 25ms` |
 | 8 | DevOps & Infrastructure | DevOps, GitHub, Supabase Infra Engineers | Kiểm tra Windows CLI, `.venv`, tạo & link Supabase project `AuraClinic`, push GitHub |
-| 9 | Technical Docs & Education | Tech Writer, SQL/DE Instructors, Mentor | Viết `DATA_DICTIONARY.md`, `LEARNING_GUIDE.md`, `SQL_PRACTICE.sql`, `DEFENSE_GUIDE.md`, `README.md` |
+| 9 | Technical Docs & Education | Tech Writer, SQL/DE Instructors, Mentor | Viết `DATA_DICTIONARY.md`, `DB_ARCHITECTURE.md`, `README.md` |
 | 10 | Independent Audit | Independent DB Auditor, Senior Reviewer | Đối chiếu độc lập từng yêu cầu PDF với bằng chứng chạy thật trước bàn giao |

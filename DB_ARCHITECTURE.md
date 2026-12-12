@@ -1,6 +1,6 @@
 # DB_ARCHITECTURE.md — HỒ SƠ BẢO VỆ THIẾT KẾ DATABASE AURACLINIC (PHASE 4A)
 
-> **Trạng thái tài liệu:** `HOÀN TẤT PHASE 4A — READY FOR MENTOR REVIEW (ĐÃ CÓ ĐẦY ĐỦ BẰNG CHỨNG CHẠY THẬT, ẢNH SUPABASE & PHẦN TỰ BẢO VỆ CỦA SINH VIÊN)`
+> **Trạng thái:** Hoàn tất Phase 4A, chờ Mentor thẩm định. Mọi số liệu trong tài liệu được lấy từ lần chạy thật trên Supabase project `AuraClinic`. Phần diễn đạt trả lời bốn câu hỏi bảo vệ (mục 11) do sinh viên tự viết và xác nhận.
 
 ---
 
@@ -183,7 +183,37 @@ erDiagram
 
 ---
 
-## 6. Kết quả kiểm thử thực tế trên Supabase (`docs/pytest_results.txt`)
+## 6. Cơ chế thiết kế cốt lõi
+
+| Vấn đề nghiệp vụ | Cơ chế trong Database | Đối tượng thực tế |
+|---|---|---|
+| Lịch sử giá và thời lượng | Snapshot trên từng dòng chi tiết lịch hẹn; tổng tiền và `end_time` của lịch hẹn được tính từ snapshot | `appointment_items.unit_price_snapshot`, `duration_minutes_snapshot`, `service_name_snapshot`; trigger `trg_appointment_items_validate_insert`, `trg_appointment_items_no_row_mutation` |
+| Dịch vụ ngừng bán | Soft Delete, cấm xóa vật lý dịch vụ đã phát sinh lịch hẹn | `services.is_active`, `discontinued_at`, `deleted_at`; `appointment_items.service_id ... ON DELETE RESTRICT`; `chk_services_soft_delete_sync` |
+| Chống đặt trùng lịch | Exclusion Constraint trên khoảng thời gian nửa mở, chỉ áp dụng cho lịch chưa hủy | `excl_appointments_no_overlap` (`btree_gist`, `tstzrange(start_time, end_time, '[)')`, `WHERE status <> 'cancelled'`) |
+| Đúng chi nhánh của chuyên viên | Khóa ngoại kép | `fk_appointments_practitioner_branch (practitioner_id, branch_id)` tham chiếu `practitioners(id, branch_id)` |
+| Đặt lịch nguyên tử | Một transaction: kiểm tra chi nhánh, chuyên viên, dịch vụ, giờ làm việc, upsert khách, tạo lịch và chi tiết | `create_public_booking()` |
+| Hồ sơ khách duy nhất | Chuẩn hóa SĐT trước khi lưu, `UNIQUE`, upsert | `normalize_vn_phone()`, `trg_customers_normalize_phone`, `customers_phone_normalized_key`, `chk_customers_phone_format` |
+| State Machine | `booked -> deposit_paid -> completed`, `booked -> completed` (thanh toán đủ), `booked/deposit_paid -> cancelled`; trạng thái cuối bị khóa | `trg_appointments_state_machine`, `trg_appointments_log_status_history` |
+| Sổ cái bất biến | Chỉ thêm bản ghi; chặn UPDATE, DELETE, TRUNCATE; khóa dòng lịch hẹn khi ghi giao dịch để chống thu hoặc hoàn vượt mức | `payment_transactions`, `status_history`; `trg_payment_transactions_no_row_mutation`, `trg_payment_transactions_no_truncate`, `trg_status_history_no_row_mutation`, `trg_status_history_no_truncate`, `trg_validate_payment_transaction` |
+| Phân quyền đa chi nhánh | RLS dựa trên `auth.uid()` và `staff_profiles`, không dùng `user_metadata`; trigger chặn tự nâng quyền | `private.is_hq_admin()`, `private.current_staff_branch_id()`, `private.current_staff_role()`; policy `appointments_staff_select`, `appointments_staff_update`, `pt_staff_select`, `pt_staff_insert`, `sh_staff_select`; `trg_staff_profiles_protect_escalation` |
+
+---
+
+## 7. Ba báo cáo quản trị (PostgreSQL RPC) và kết quả kiểm chứng
+
+Cả ba hàm tính trực tiếp trong PostgreSQL, lọc theo ngày Việt Nam (`Asia/Ho_Chi_Minh`) bằng khoảng nửa mở `[từ ngày 00:00, đến ngày + 1 00:00)` áp dụng trực tiếp lên cột `TIMESTAMPTZ`, chạy `SECURITY INVOKER` nên chịu RLS; `branch_manager` truyền chi nhánh khác sẽ bị từ chối `42501`.
+
+| RPC | Công thức | Nguồn dữ liệu |
+|---|---|---|
+| `rpc_net_revenue` | Thực thu ròng = tổng `deposit` + tổng `final_payment` − tổng `refund` | `payment_transactions.transacted_at` |
+| `rpc_top_practitioners` | Xếp hạng theo doanh thu hoàn thành giảm dần, rồi số ca giảm dần; doanh thu lấy từ `appointments.total_amount` (tổng snapshot); mỗi lịch chỉ đếm một ca | `appointments` có `status = 'completed'` |
+| `rpc_repeat_customer_rate` | Tỷ lệ = khách có từ 2 lịch `completed` / khách có từ 1 lịch `completed` trong kỳ và phạm vi lọc; mẫu số 0 trả `0.00` | `appointments` có `status = 'completed'`, theo `customer_id` |
+
+Kết quả đối chiếu độc lập bằng Python (`int`/`Decimal`, không dùng RPC làm giá trị kỳ vọng) trong `docs/KPI_VERIFICATION.md`: 6 kịch bản (toàn chuỗi cả năm 2026, toàn chuỗi quý 3, kỳ không có dữ liệu, từng chi nhánh) × 3 KPI, **sai lệch 0**. Số liệu toàn chuỗi năm 2026: thực thu ròng **5.349.290.000 VNĐ** (thu 5.478.990.000, hoàn 129.700.000); tỷ lệ khách quay lại **66,45%** (1.834 / 2.760).
+
+---
+
+## 8. Kết quả kiểm thử thực tế trên Supabase (`docs/pytest_results.txt`)
 - **Tổng số test:** `5` | **PASS:** `5` | **FAIL:** `0` | **SKIP:** `0` (`20.32s`)
 1. `test_01_concurrency_overlap_exclusion_and_cancellation_release`: **PASSED** (5 luồng đồng thời với `ThreadPoolExecutor` + `Barrier`: 1 thành công, 4 thất bại đúng `SQLSTATE 23P01` với constraint `excl_appointments_no_overlap`; liền kề OK; khác chuyên viên cùng giờ OK; hủy lịch & đặt lại thành công).
 2. `test_02_historical_snapshot_and_soft_delete`: **PASSED** (450.000đ / 60p giữ nguyên sau khi tăng danh mục lên 600.000đ / 90p; lịch mới áp dụng 600.000đ / 90p; Soft Delete chặn đặt mới & `DELETE services` bị chặn bởi `ForeignKeyViolation`).
@@ -193,7 +223,7 @@ erDiagram
 
 ---
 
-## 7. Bằng chứng hiệu năng `EXPLAIN (ANALYZE, BUFFERS)` thực tế (`< 25ms`)
+## 9. Bằng chứng hiệu năng `EXPLAIN (ANALYZE, BUFFERS)` thực tế (`< 25ms`)
 
 Truy vấn báo cáo doanh thu chi nhánh Q1 (`branch_id = 4`) quý 3/2026 (`2026-07-01` .. `2026-09-30` giờ `Asia/Ho_Chi_Minh`):
 
@@ -233,13 +263,13 @@ Execution Time: 0.600 ms
 
 ---
 
-## 8. Ảnh chụp màn hình Supabase Schema Visualizer
+## 10. Ảnh chụp màn hình Supabase Schema Visualizer
 ![AuraClinic Supabase Schema Proof](docs/db_schema_proof.png)
 *(Ảnh chụp thực tế từ Supabase Schema Visualizer của project Free `AuraClinic` — `pfxnkgtchtnglqborrzx`, thể hiện đầy đủ 10 bảng `public` và các đường khóa ngoại thực tế.)*
 
 ---
 
-## 9. Trả lời 4 câu hỏi bảo vệ thiết kế Database AuraClinic
+## 11. Trả lời 4 câu hỏi bảo vệ thiết kế Database AuraClinic
 
 ### Câu 1. Bài toán lịch sử giá và dịch vụ ngừng bán
 
@@ -489,7 +519,7 @@ Kết quả cũng cho thấy Database AuraClinic đáp ứng mục tiêu hiệu 
 
 ---
 
-## 10. Các giả định và giới hạn
+## 12. Các giả định và giới hạn
 1. State Machine cho phép chuyển thẳng `booked -> completed` khi khách thanh toán đủ 100% tại quầy (`net_paid = total_amount`), bên cạnh luồng chuẩn `booked -> deposit_paid -> completed`.
 2. KPI 3 (`rpc_repeat_customer_rate`) tính trong khoảng ngày `[p_from_date, p_to_date]` và phạm vi chi nhánh đang lọc (`>= 2` ca `completed` / `>= 1` ca `completed`, mẫu số `0` trả về `0.00%`).
 3. `branch_manager` truyền `p_branch_id` của chi nhánh khác vào Reporting RPC bị PostgreSQL từ chối chủ động bằng `SQLSTATE 42501`.

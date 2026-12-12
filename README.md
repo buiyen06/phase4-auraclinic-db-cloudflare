@@ -36,15 +36,12 @@ phase4-auraclinic-db-cloudflare/
 ├── docs/
 │   ├── db_schema_proof.png
 │   ├── DATA_DICTIONARY.md
-│   ├── LEARNING_GUIDE.md
-│   ├── SQL_PRACTICE.sql
-│   ├── DEFENSE_GUIDE.md
 │   ├── KPI_VERIFICATION.md
 │   ├── seed_summary.md
 │   ├── pytest_results.txt
 │   ├── explain_before.txt
 │   └── explain_after.txt
-├── .company/
+├── .company/                 # hồ sơ quản lý dự án (kế hoạch, rủi ro, kiểm thử, bảo mật)
 ├── DB_ARCHITECTURE.md
 ├── README.md
 ├── requirements.txt
@@ -64,7 +61,7 @@ python -m venv .venv
 ```
 
 ### Bước 2: Cấu hình biến môi trường
-Sao chép `.env.example` thành `.env` (tuyệt đối **không** commit `.env`) và điền thông tin kết nối của project **AuraClinic** mới:
+Sao chép `.env.example` thành `.env` (không commit `.env`) và điền thông tin kết nối của project Supabase **AuraClinic**:
 ```env
 SUPABASE_URL=
 SUPABASE_ANON_KEY=
@@ -78,8 +75,8 @@ HQ_ADMIN_PASSWORD=
 
 ### Bước 3: Chạy Migration, Seed 10.000 lịch hẹn, Kiểm tra & Benchmark
 ```powershell
-# 1. Link & đẩy migration lên project AuraClinic mới
-npx supabase link --project-ref <AURACLINIC_REF>
+# 1. Liên kết project và áp dụng migration
+npx supabase link --project-ref <PROJECT_REF>
 npx supabase db push --remote
 
 # 2. Seed 3 chi nhánh, 15 chuyên viên, 18 dịch vụ, 3.000 khách hàng, 10.000 lịch hẹn
@@ -107,16 +104,16 @@ npx supabase db push --remote
 
 ---
 
-## 6. Kết quả kiểm thử & hiệu năng thực tế
+## 6. Kết quả kiểm thử và hiệu năng
 
-### Dữ liệu đã seed thật (`docs/seed_summary.md`)
+### Dữ liệu seed (`docs/seed_summary.md`)
 - `branches`: **3** | `practitioners`: **15** | `services`: **18** (2 đã Soft Delete) | `service_price_history`: **21**
 - `customers`: **3,000** (299 khách đặt xuyên nhiều chi nhánh)
 - `appointments`: **10,000** (7,174 `completed`, 1,005 `deposit_paid`, 803 `booked`, 1,018 `cancelled`; sau chạy pytest có thêm 7 fixture rows ở năm 2027)
 - `appointment_items`: **14,549** | `payment_transactions`: **14,016** | `status_history`: **24,450**
 - `verify_data.py`: **13/13 kiểm tra PASS (0 lỗi toàn vẹn)**
 
-### Kết quả `pytest` thật (`docs/pytest_results.txt`)
+### Pytest (`docs/pytest_results.txt`)
 - **5/5 PASSED (0 failed, 0 skipped) trong 20.32s:** Concurrency/Overlap (`23P01`), Snapshot & Soft Delete, Anti-Delete/Update/Truncate Triggers, Multi-Branch RLS (JWT thật), và RPC Reporting Accuracy (đối chiếu độc lập `verify_kpis.py` sai lệch **0** trên 6 kịch bản × 3 KPI).
 
 ### Kết quả hiệu năng `EXPLAIN (ANALYZE, BUFFERS)` (`docs/explain_before.txt` & `docs/explain_after.txt`)
@@ -124,12 +121,13 @@ npx supabase db push --remote
 - **KPI 2 (Top chuyên viên Q1 Q3/2026):** `2.711 ms` (`2,063` buffers, `Index Scan`) → **`0.385 ms`** (`20` buffers, `Index Only Scan`) — đạt mục tiêu `< 25ms`.
 - **KPI 3 (Repeat Customer Rate Q1 Q3/2026):** `2.812 ms` (`2,052` buffers, `Index Scan`) → **`0.524 ms`** (`9` buffers, `Index Only Scan`) — đạt mục tiêu `< 25ms`.
 
-*(Ghi chú: Thời gian trên là PostgreSQL Execution Time nội tại; độ trễ mạng Client-to-Singapore RTT trung bình ~44–53 ms.)*
+Ghi chú: thời gian trên là Execution Time bên trong PostgreSQL; độ trễ mạng từ máy khách tới Singapore khoảng 44–53 ms.
 
 ---
 
-## 7. Các giả định nghiệp vụ & giới hạn hiện tại
+## 7. Giả định nghiệp vụ và giới hạn
 - State Machine cho phép chuyển `booked -> completed` trực tiếp khi khách thanh toán đủ 100% tại quầy (`net_paid = total_amount`).
 - Repeat Customer Rate tính trong phạm vi khoảng thời gian và chi nhánh đang lọc.
 - `branch_manager` gọi RPC với `p_branch_id` chi nhánh khác bị từ chối với `SQLSTATE 42501`.
-- **Trạng thái Phase 4B:** Chưa triển khai. Dự án đang ở bước hoàn tất thủ tục bàn giao Phase 4A cho Mentor thẩm định.
+- Dữ liệu seed là dữ liệu mô phỏng. Các bài kiểm thử tạo thêm 7 bản ghi fixture năm 2027, tách biệt khỏi 10.000 lịch hẹn năm 2026.
+- Phạm vi bàn giao: Database, dữ liệu, kiểm thử và hiệu năng (Phase 4A). Tài liệu bảo vệ thiết kế nằm trong [`DB_ARCHITECTURE.md`](DB_ARCHITECTURE.md); trạng thái: chờ Mentor thẩm định.
