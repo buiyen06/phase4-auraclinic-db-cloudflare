@@ -1,22 +1,10 @@
-# AURATECH SOLUTIONS — COMPANY CHARTER (PHASE 4A)
+# Phạm vi dự án AuraClinic
 
-- **Công ty vận hành:** AuraTech Solutions (AI-Driven Engineering Organization)
-- **Founder / Owner / Khách hàng:** Bùi Thị Yến (`buiyen06`)
-- **Dự án:** AuraClinic — Chuỗi Phòng khám Chăm sóc Sức khỏe & Trị liệu Đa Chi nhánh
-- **Phạm vi hợp đồng hiện tại:** **CHẶNG 4A (Database Architecture, 10,000-Row Data Pipeline, RLS Security, PostgreSQL RPCs & EXPLAIN ANALYZE Performance)**
+Phase 4A cung cấp lớp dữ liệu cho ba chi nhánh, dữ liệu mô phỏng, bộ kiểm thử tích hợp và phân tích hiệu năng. Sản phẩm bàn giao gồm migration SQL, mã Python và tài liệu thiết kế kèm bằng chứng.
 
-## Nguyên tắc vận hành bất biến
+## Ranh giới và nguồn đánh giá
 
-1. **Ranh giới tuyệt đối Phase 4A vs Phase 4B:**
-   - Chỉ thiết kế, triển khai và kiểm chứng tầng Database, SQL Migration, Python Data/QA/Benchmark scripts và tài liệu kỹ thuật/học tập.
-   - Tuyệt đối **KHÔNG** xây dựng Web Frontend, trang Admin, Dashboard UI, Cloudflare Workers, Wrangler hay deploy Vercel/Cloudflare trong Phase 4A.
-   - Chỉ dừng ở trạng thái `READY FOR MENTOR REVIEW` sau khi Founder tự hoàn tất phần trả lời bảo vệ và xác nhận gửi Mentor.
-2. **Bảo vệ tài nguyên cũ:**
-   - Tuyệt đối không động vào project Supabase cũ (`lcfxdjdresjlqmreonsg`) hay các repository Phase 1, Phase 2, Phase 3.
-3. **Trung thực kỹ thuật 100%:**
-   - Không bịa kết quả `pytest`, không tạo `EXPLAIN ANALYZE` giả, không hardcode KPI, không tạo ảnh chụp màn hình giả.
-   - Không vô hiệu hóa Constraint, Trigger hay RLS để gian lận seed hoặc test.
-   - Không đánh dấu `DONE` nếu chưa có bằng chứng thực thi thực tế.
-4. **An toàn tài chính & bảo mật:**
-   - Chỉ dùng Supabase Free tier.
-   - Tuyệt đối không commit `.env`, mật khẩu DB, Service Role Key, Access Token hay thông tin cá nhân thật lên GitHub.
+- PDF Phase 4 quy định nghiệp vụ ở trang 2–3, sản phẩm ở trang 4–5 và cách nộp ở trang 6.
+- [Ma trận](REQUIREMENTS.md) phân biệt yêu cầu nghiệp vụ, phép thử và quy trình nộp bài. Mọi số liệu phải gắn với tệp kết quả hoặc mô tả rõ là giả định.
+- Dữ liệu mô phỏng nằm trong dự án AuraClinic. Thông tin đăng nhập và cấu hình cục bộ không thuộc gói công khai.
+- Ứng dụng và triển khai web nằm ngoài Phase 4A. Việc chuyển chặng phụ thuộc kết luận của Mentor.

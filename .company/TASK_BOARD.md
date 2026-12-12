@@ -1,30 +1,14 @@
-# TASK BOARD — PHASE 4A (28 TASKS)
+# Theo dõi công việc Phase 4A
 
-Quy ước trạng thái: `TODO` | `IN_PROGRESS` | `IN_REVIEW` | `TESTING` | `FAILED` | `BLOCKED` | `DONE`
+Bảng nhóm các mã công việc lịch sử theo đầu ra. Trạng thái nghiệm thu chi tiết nằm trong [ma trận](REQUIREMENTS.md).
 
-| Task ID | Tên nhiệm vụ | Phòng ban | Phụ thuộc | File triển khai | Bằng chứng thực tế | Trạng thái |
-|---|---|---|---|---|---|---|
-| `TASK A01` | Kiểm tra môi trường Windows & CLI (`git`, `python`, `gh`, `supabase`) | Phòng 8 — DevOps | - | - | `git 2.47.0`, `py 3.13.0`, `gh 2.106.1`, `supabase 3.6.0` | `DONE` |
-| `TASK A02` | Tạo `.venv`, cài thư viện Python, `requirements.txt`, `.gitignore`, `.env.example` | Phòng 8 — DevOps | A01 | `.gitignore`, `.env.example`, `requirements.txt` | `MOVED VENV OK` + `PY_COMPILE=0` | `DONE` |
-| `TASK A03` | Phân tích toàn bộ PDF Phase 4 & lập Requirement Traceability Matrix | Phòng 1 — BA | - | `.company/REQUIREMENTS.md` | RTM đối chiếu 16 yêu cầu PDF + 1 bổ sung | `DONE` |
-| `TASK A04` | Khởi tạo Git repository & cấu trúc thư mục `phase4-auraclinic-db-cloudflare` | Phòng 8 — DevOps | A01 | `supabase/`, `scripts/`, `docs/`, `.company/` | `git init -b main` thành công | `DONE` |
-| `TASK A05` | Thiết kế kiến trúc Database chuẩn hóa 10 bảng & ERD | Phòng 2 — DB Arch | A03 | `001_auraclinic_schema.sql`, `DB_ARCHITECTURE.md` | 10 bảng `public` chạy thật trên PG 17 | `DONE` |
-| `TASK A06` | Nghiệp vụ đa chi nhánh & ràng buộc chuyên viên cố định chi nhánh | Phòng 2 — DB Arch | A05 | `001_auraclinic_schema.sql` (`branches`, `practitioners`) | `verify_data.py` `0` lỗi gán sai chi nhánh | `DONE` |
-| `TASK A07` | Thiết kế Snapshot giá/thời lượng & Soft Delete dịch vụ | Phòng 2 — DB Arch | A05 | `001_auraclinic_schema.sql` (`services`, `appointment_items`) | `pytest` Test 2 **PASSED** | `DONE` |
-| `TASK A08` | Chống đặt trùng lịch bằng `btree_gist` + `tstzrange` + Exclusion Constraint | Phòng 2 — DB Arch | A05 | `001_auraclinic_schema.sql` (`excl_appointments_no_overlap`) | `pytest` Test 1 **PASSED** (`23P01`) | `DONE` |
-| `TASK A09` | Chuẩn hóa SĐT Việt Nam 10 số & hồ sơ khách hàng xuyên chi nhánh | Phòng 2 — DB Arch | A05 | `001_auraclinic_schema.sql` (`customers`, `normalize_vn_phone`) | `verify_data.py`: `0` trùng/sai định dạng (3.000 khách, 299 đa chi nhánh) | `DONE` |
-| `TASK A10` | Thiết kế State Machine trạng thái lịch hẹn & `status_history` | Phòng 2 — DB Arch | A05 | `001_auraclinic_schema.sql` (`trg_appointments_state_machine`) | `verify_data.py` `0` sai trạng thái + `status_history` 24.450 dòng | `DONE` |
-| `TASK A11` | Thiết kế Payment Ledger append-only & Trigger chống `UPDATE`/`DELETE`/`TRUNCATE` | Phòng 2 & 5 | A05 | `001_auraclinic_schema.sql` (`payment_transactions`) | `pytest` Test 3 **PASSED** (`42501`) | `DONE` |
-| `TASK A12` | Thiết kế Supabase Auth & RLS đa vai trò (`anon`, `branch_manager`, `hq_admin`) | Phòng 5 — Security | A05 | `001_auraclinic_schema.sql` (`staff_profiles`, `private.*`) | `pytest` Test 4 **PASSED** + `supabase db advisors` sạch | `DONE` |
-| `TASK A13` | Tạo Supabase Free project mới tên `AuraClinic` (Singapore) & cấu hình `.env` | Phòng 8 — DevOps | A01, A05 | `.env` (local only) | `ref: pfxnkgtchtnglqborrzx`, `ACTIVE_HEALTHY`, Session Pooler SSL | `DONE` |
-| `TASK A14` | Hoàn thiện & chạy sạch `supabase/migrations/001_auraclinic_schema.sql` | Phòng 2 & 8 | A05–A13 | `supabase/migrations/001_auraclinic_schema.sql` | `Finished supabase db push` + 22 hàm đồng bộ | `DONE` |
-| `TASK A15` | Viết & chạy `scripts/seed_10k.py` (3 chi nhánh, 15 CV, 18 DV, 3k khách, 10k lịch) | Phòng 3 — DE | A14 | `scripts/seed_10k.py` | Chạy thành công trong 34s (10.000 lịch hẹn thật) | `DONE` |
-| `TASK A16` | Viết & chạy `scripts/verify_data.py` + xuất `docs/seed_summary.md` | Phòng 3 — DE | A15 | `scripts/verify_data.py`, `docs/seed_summary.md` | 13/13 checks PASS (`0` bất thường) | `DONE` |
-| `TASK A17` | Xây dựng 3 PostgreSQL Reporting RPC (`Asia/Ho_Chi_Minh`) | Phòng 4 — Analytics | A14 | `001_auraclinic_schema.sql` (`rpc_*`) | Đã kiểm chứng qua JWT `hq_admin` & `branch_manager` | `DONE` |
-| `TASK A18` | Viết & chạy `scripts/verify_kpis.py` đối chiếu độc lập + `docs/KPI_VERIFICATION.md` | Phòng 4 — Analytics | A15, A17 | `scripts/verify_kpis.py`, `docs/KPI_VERIFICATION.md` | `mismatches=0` trên 6 kịch bản × 3 KPI | `DONE` |
-| `TASK A19` | Viết & chạy 5 bài pytest thật (`scripts/test_db_integrity.py`) -> `docs/pytest_results.txt` | Phòng 6 — QA | A14, A15 | `scripts/test_db_integrity.py`, `docs/pytest_results.txt` | `5 passed, 0 failed, 0 skipped in 20.32s` | `DONE` |
-| `TASK A20` | Tối ưu Index & chạy `scripts/benchmark_queries.py` (`EXPLAIN ANALYZE` < 25ms) | Phòng 7 — Perf | A15, A17 | `scripts/benchmark_queries.py`, `docs/explain_*.txt` | `0.600ms`, `0.385ms`, `0.524ms` (`Index Only Scan`) | `DONE` |
-| `TASK A21` | Viết `docs/DATA_DICTIONARY.md` khớp schema thực tế | Phòng 9 — Docs | A05 | `docs/DATA_DICTIONARY.md` | Khớp 100% 10 bảng trong `001_auraclinic_schema.sql` | `DONE` |
-| `TASK A26` | Hoàn thiện `DB_ARCHITECTURE.md` (phần bảo vệ thiết kế) | Phòng 9 | A19, A20 | `DB_ARCHITECTURE.md` | ERD, bằng chứng thật và bốn câu trả lời bảo vệ đã hoàn tất | `DONE` |
-| `TASK A27` | Chụp ảnh bằng chứng Supabase Schema Visualizer/Table Editor (`docs/db_schema_proof.png`) | Phòng 8 & Browser | A14, A15 | `docs/db_schema_proof.png` | Đã chụp ảnh thật từ Schema Visualizer project `AuraClinic` (`buiyen06's Org FREE`, 10 bảng) | `DONE` |
-| `TASK A28` | Viết `README.md`, kiểm định bảo mật, Independent Audit & Push GitHub | Phòng 5, 8, 10 | A01–A27 | `README.md`, `.company/*` | Đã quét secrets (`0`), kiểm định 16/16 tiêu chí PASS & push `main` | `DONE` |
+| Mã công việc | Phạm vi | Kết quả hoặc phần còn mở |
+|---|---|---|
+| A01–A04 | Môi trường, phụ thuộc, yêu cầu và Git | [Kho mã nguồn](../README.md) và [phụ thuộc Python](../requirements.txt) |
+| A05–A09 | Mô hình, chuyên viên, giá, lịch và khách hàng | [Thiết kế](../DB_ARCHITECTURE.md), mục 3–7 |
+| A10–A12 | Trạng thái, sổ cái và RLS | [Kiểm thử](TEST_REPORT.md). Nhánh thu đủ trực tiếp còn cần xác nhận. |
+| A13–A14 | Khởi tạo Supabase và chạy migration | [Phạm vi xác minh](../supabase/README.md). Thiếu bằng chứng chạy trên dự án Free mới. |
+| A15–A16 | Seed và kiểm tra toàn vẹn | [18 phép kiểm](../docs/seed_summary.md) |
+| A17–A18 | RPC và đối soát | [84 đối chiếu](../docs/KPI_VERIFICATION.md) |
+| A19–A20 | Pytest và đo hiệu năng | [Pytest](../docs/pytest_results.txt), [EXPLAIN](PERFORMANCE_REPORT.md) |
+| A21, A26–A28 | Từ điển, hồ sơ bảo vệ, ảnh và GitHub | [Biên bản](HANDOVER_REPORT.md). Chưa xác minh tác giả phần giải trình và việc gửi liên kết. |

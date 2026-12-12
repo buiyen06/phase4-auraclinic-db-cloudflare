@@ -1,12 +1,12 @@
-# Nhật ký bàn giao cũ của Phase 4A
+# Hồ sơ kiểm định Phase 4A
 
-Các tệp còn lại trong thư mục này ghi lại quá trình phát triển đến commit `1dd8f10`. Xem [README hiện hành](../README.md) và [hồ sơ bảo vệ](../DB_ARCHITECTURE.md) để đối chiếu yêu cầu và bằng chứng của đợt kiểm định mới.
+[Ma trận yêu cầu](REQUIREMENTS.md) là nguồn trạng thái theo trang PDF. [Bảng nghiệm thu](ACCEPTANCE_CHECKLIST.md) tổng hợp các điểm cần quyết định. [Biên bản bàn giao](HANDOVER_REPORT.md) xác định phiên bản sản phẩm và giới hạn bằng chứng.
 
-| Tài liệu cũ | Điều cần lưu ý khi đọc |
-| --- | --- |
-| `PROJECT_PLAN.md`, `REQUIREMENTS.md`, `TASK_BOARD.md` | Các mốc cập nhật khác nhau. Một số việc còn ghi TODO hoặc IN_PROGRESS trong kế hoạch dù bảng công việc đã ghi DONE. |
-| `HANDOVER_REPORT.md`, `ACCEPTANCE_CHECKLIST.md` | Kết luận 16/16 chỉ phản ánh đợt tự đánh giá trước. Số lượng ràng buộc, chính sách và chỉ mục cần đối chiếu lại sau khi áp dụng đủ [các migration](../supabase/migrations/). |
-| `TEST_REPORT.md`, `SECURITY_REPORT.md` | Bộ kiểm thử cũ bắt ngoại lệ quá rộng, có thể bỏ qua cả lỗi kiểm tra quyền. Bảy lịch năm 2027 được nhắc đến là dữ liệu thử cũ. Các bài kiểm thử mới về đặt lịch, giá và sổ cái chạy trong schema riêng trên Supabase. Xem [mã kiểm thử](../scripts/test_db_integrity.py) và [kết quả](../docs/pytest_results.txt). |
-| `PERFORMANCE_REPORT.md` | Các số đo tại Quận 1 trong quý III/2026 chỉ áp dụng cho lần đo đó. Kiểm tra điều kiện lọc, số dòng và kế hoạch thực thi trong [bản trước](../docs/explain_before.txt) và [bản sau](../docs/explain_after.txt). |
+| Nhóm | Tài liệu |
+|---|---|
+| Phạm vi | [Phạm vi dự án](COMPANY_CHARTER.md), [trách nhiệm](ORGANIZATION.md), [trình tự](PROJECT_PLAN.md), [công việc](TASK_BOARD.md) |
+| Thiết kế | [Quyết định kiến trúc](ARCHITECTURE_DECISIONS.md), [hồ sơ thiết kế](../DB_ARCHITECTURE.md), [từ điển](../docs/DATA_DICTIONARY.md) |
+| Xác minh | [Kiểm thử](TEST_REPORT.md), [phân quyền](SECURITY_REPORT.md), [hiệu năng](PERFORMANCE_REPORT.md) |
+| Theo dõi | [Lỗi và biện pháp](BUG_TRACKER.md), [rủi ro](RISK_REGISTER.md) |
 
-Trạng thái nghiệm thu nội bộ trong các báo cáo cũ không xác nhận Mentor đã duyệt Phase 4A.
+Các số đo gắn với phiên bản sản phẩm `f6a5ab0`. Những nhận định trong hồ sơ không thay thế quyết định của Mentor.

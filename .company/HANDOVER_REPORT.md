@@ -1,14 +1,11 @@
-# HANDOVER REPORT — PHASE 4A (READY FOR MENTOR REVIEW)
+# Biên bản bàn giao cơ sở dữ liệu AuraClinic
 
-- **Trạng thái nghiệm thu nội bộ:** `READY FOR MENTOR REVIEW (16/16 CHECKS PASS)`
-- **Link GitHub Repository:** https://github.com/buiyen06/phase4-auraclinic-db-cloudflare (nhánh `main`, `PUBLIC`)
-- **Supabase Project mới:** `AuraClinic` (`ref: pfxnkgtchtnglqborrzx`, region `ap-southeast-1`, Postgres `17.12`, gói Free)
-- **Giới hạn Phase 4A/4B:** Đã dừng hoàn toàn tại Phase 4A; chờ Mentor thẩm định PASS mới mở Phase 4B.
+Phiên bản sản phẩm được kiểm định là [f6a5ab0](https://github.com/buiyen06/phase4-auraclinic-db-cloudflare/commit/f6a5ab076cf7bb17e1445ed8360031cb9f2006a7). Các tài liệu hiện hành diễn giải bằng chứng lưu ngày 12/12/2026. Không có phép đo mới trong đợt chuẩn hóa tài liệu.
 
-## Tóm tắt bằng chứng thực tế
-1. **Schema:** 10 bảng `public`, 60 constraints (gồm `excl_appointments_no_overlap`), 23 triggers `public`, 27 RLS policies, 32 indexes, `0` lỗi security/perf advisors.
-2. **Dữ liệu seed thật:** 3 chi nhánh, 15 chuyên viên, 18 dịch vụ (2 đã Soft Delete), 21 log giá, 3.000 khách hàng (299 đa chi nhánh), 10.000 lịch hẹn (cộng 7 fixture test 2027 sau chạy pytest), 14.549 `appointment_items`, 14.016 `payment_transactions`, 24.450 `status_history`. `verify_data.py`: `0` lỗi toàn vẹn.
-3. **Pytest thật:** `5/5 PASSED` (`0 failed`, `0 skipped`) trong `20.32s` (`docs/pytest_results.txt`).
-4. **Đối chiếu KPI độc lập:** `mismatches = 0` trên 6 kịch bản × 3 KPI (`docs/KPI_VERIFICATION.md`).
-5. **Benchmark `EXPLAIN (ANALYZE, BUFFERS)`:** KPI 1 `2.393ms -> 0.600ms`, KPI 2 `2.711ms -> 0.385ms`, KPI 3 `2.812ms -> 0.524ms` (tất cả `Index Only Scan`, `Heap Fetches: 0`, vượt mục tiêu `< 25ms`).
-6. **Hồ sơ bảo vệ:** `DB_ARCHITECTURE.md` đã có Mermaid ERD, bằng chứng thật, ảnh chụp Supabase `docs/db_schema_proof.png`, và đầy đủ 4 câu trả lời tự viết của Founder Bùi Thị Yến.
+| Nhóm | Tài sản | Phạm vi xác minh |
+|---|---|---|
+| PostgreSQL | [Migration](../supabase/README.md) | 10 bảng, 1 view và 3 hàm báo cáo sau 002 |
+| Python | [Kiểm thử](TEST_REPORT.md) và [đo hiệu năng](PERFORMANCE_REPORT.md) | 5 bài tích hợp, 18 kiểm tra dữ liệu, 84 đối chiếu KPI và 60 kế hoạch thực thi |
+| Thiết kế | [Kiến trúc](../DB_ARCHITECTURE.md), [từ điển](../docs/DATA_DICTIONARY.md), [ảnh](../docs/db_schema_proof.png) | ERD và bốn phân tích kỹ thuật. Ảnh thể hiện 10 bảng tại thời điểm chụp. |
+
+[Điều kiện nghiệm thu](ACCEPTANCE_CHECKLIST.md) phân biệt xác minh trên schema riêng với việc cài đặt trên dự án mới. [Repository công khai](https://github.com/buiyen06/phase4-auraclinic-db-cloudflare) là địa chỉ bàn giao. Việc công bố mã nguồn không xác nhận đã gửi bài hay được duyệt.

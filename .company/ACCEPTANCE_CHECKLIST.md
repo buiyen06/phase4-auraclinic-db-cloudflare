@@ -1,22 +1,22 @@
-# INDEPENDENT AUDIT — ACCEPTANCE CHECKLIST (PHASE 4A)
+# Tổng hợp nghiệm thu Phase 4A
 
-> **Quy tắc:** Không đánh dấu `PASS` nếu chưa có bằng chứng thực thi thực tế.
+[Ma trận 40 tiêu chí](REQUIREMENTS.md) ghi nhận 36 PASS, 1 PARTIAL, 0 FAIL và 3 NOT VERIFIED. Các nhóm bên dưới dùng mã dòng của ma trận, mỗi tiêu chí chỉ được tính một lần.
 
-| Hạng mục | Yêu cầu PDF | File triển khai | Bằng chứng thực tế | Trạng thái |
-|---|---|---|---|---|
-| 1 | Repository mới `phase4-auraclinic-db-cloudflare` | `.gitignore`, `.env.example`, `requirements.txt` | Đã khởi tạo riêng tại `Downloads\PHASE 4\phase4-auraclinic-db-cloudflare` | `PASS` |
-| 2 | Supabase Free project mới `AuraClinic` (khác project cũ) | `.env` (local) | `ref: pfxnkgtchtnglqborrzx`, region `ap-southeast-1`, `ACTIVE_HEALTHY` | `PASS` |
-| 3 | Migration `001_auraclinic_schema.sql` chạy sạch trên project mới | `supabase/migrations/001_auraclinic_schema.sql` | `Finished supabase db push` + 14 bug được vá & đồng bộ 22 hàm | `PASS` |
-| 4 | Schema chuẩn hóa (10 bảng), tiền `BIGINT` (không `FLOAT`), `TIMESTAMPTZ` | `001_auraclinic_schema.sql` | Đã kiểm chứng trên PostgreSQL 17 (`10` bảng `public`, `60` constraints) | `PASS` |
-| 5 | Snapshot giá/thời lượng & Soft Delete dịch vụ (`ON DELETE RESTRICT`) | `001_auraclinic_schema.sql` | `test_02_historical_snapshot_and_soft_delete` **PASSED** | `PASS` |
-| 6 | Exclusion Constraint chống đặt trùng lịch (`btree_gist`, `tstzrange '[)'`) | `001_auraclinic_schema.sql` | `test_01_concurrency_overlap_exclusion_and_cancellation_release` **PASSED** (`23P01`) | `PASS` |
-| 7 | Khách hàng duy nhất theo SĐT VN 10 số (`normalize_vn_phone`, `UNIQUE`) | `001_auraclinic_schema.sql` | `verify_data.py`: `0` trùng lặp, `0` sai định dạng trên 3.000 khách | `PASS` |
-| 8 | State Machine, `status_history` & Payment Ledger append-only (`DELETE`/`TRUNCATE` blocked) | `001_auraclinic_schema.sql` | `test_03` **PASSED** (`42501`) + `verify_data.py` `0` bất thường | `PASS` |
-| 9 | Multi-role RLS (`anon`, `branch_manager`, `hq_admin`) dùng JWT thật | `001_auraclinic_schema.sql` | `test_04_multi_branch_rls_real_jwt` **PASSED** + `supabase db advisors` sạch | `PASS` |
-| 10 | Seed thật: 3 chi nhánh, ~15 chuyên viên, ~18 dịch vụ, 3.000 khách, 10.000 lịch hẹn | `scripts/seed_10k.py`, `docs/seed_summary.md` | `3`, `15`, `18`, `3,000`, `10,000` (13/13 checks PASS) | `PASS` |
-| 11 | 3 Reporting RPCs & Kiểm chứng độc lập (`Asia/Ho_Chi_Minh`) | `scripts/verify_kpis.py`, `docs/KPI_VERIFICATION.md` | `mismatches=0` trên 6 kịch bản × 3 KPI (`5,349,290,000` VNĐ) | `PASS` |
-| 12 | 5 bài pytest bắt buộc chạy thật trên Supabase | `scripts/test_db_integrity.py`, `docs/pytest_results.txt` | `5 passed, 0 failed, 0 skipped in 20.32s` | `PASS` |
-| 13 | Benchmark `EXPLAIN (ANALYZE, BUFFERS)` trước/sau tối ưu (< 25ms) | `scripts/benchmark_queries.py`, `docs/explain_*.txt` | `0.600 ms`, `0.385 ms`, `0.524 ms` (`Index Only Scan`, `Heap Fetches: 0`) | `PASS` |
-| 14 | Ảnh chụp Supabase Schema Visualizer / Table Editor | `docs/db_schema_proof.png` | Đã chụp thật từ `buiyen06's Org FREE / AuraClinic` Schema Visualizer (10 bảng, 0 secrets) | `PASS` |
-| 15 | `DB_ARCHITECTURE.md` (ERD + 4 câu hỏi bảo vệ) | `DB_ARCHITECTURE.md` | ERD, bằng chứng thật và 4 câu trả lời bảo vệ khớp số liệu thật | `PASS` |
-| 16 | Tài liệu kỹ thuật & `README.md` + Không lộ secrets & Push GitHub | `docs/*`, `README.md` | Đã quét secrets (`0` leaks) & đẩy sạch lên `buiyen06/phase4-auraclinic-db-cloudflare` | `PASS` |
+| Nhóm | PASS | PARTIAL | FAIL | NOT VERIFIED |
+|---|---:|---:|---:|---:|
+| 01–05 · Phạm vi và mô hình | 4 | 0 | 0 | 1 |
+| 06–19 · Nghiệp vụ và phân quyền | 13 | 1 | 0 | 0 |
+| 20–26 · Báo cáo, chỉ mục và dữ liệu | 7 | 0 | 0 | 0 |
+| 27–31 · Kiểm thử | 5 | 0 | 0 | 0 |
+| 32–40 · Thiết kế và bàn giao | 7 | 0 | 0 | 2 |
+
+## Điều kiện còn mở
+
+| Mã | Trang PDF | Bằng chứng để kết luận |
+|---|---|---|
+| 03 | 4 | Nhật ký chạy 001 không sửa đổi trên một dự án Supabase Free mới, gồm cài extension và tạo đối tượng. |
+| 13 | 2–3 | Xác nhận có cho phép thu đủ khi chưa cọc. Nếu không, cần điều chỉnh luồng trạng thái và kiểm thử ở một đợt kỹ thuật riêng. |
+| 37 | 5 | Xác nhận phần giải trình bốn quyết định thiết kế do chính tác giả trình bày. |
+| 40 | 6 | Xác nhận đường dẫn đã được gửi cho Mentor. Đây là bước nộp, tách khỏi đánh giá chất lượng trước khi gửi. |
+
+Bản đã công bố có đủ ba nhóm sản phẩm. Chưa đủ cơ sở để xác nhận toàn bộ điều kiện trước khi gửi.

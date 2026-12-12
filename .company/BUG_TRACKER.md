@@ -1,20 +1,27 @@
-# BUG TRACKER — PHASE 4A
+# Theo dõi sai lệch và biện pháp xử lý
 
-> Mọi phát hiện từ Security Audit, CTO Code Review, Data Verification, Pytest và Benchmark được ghi nhận tại đây và chỉ đóng (`CLOSED`) khi có bằng chứng chạy thật PASS trên Supabase.
+Các mã dưới đây giữ liên hệ với nhật ký phát triển. Cột bằng chứng phân biệt biện pháp đọc được trong SQL với hành vi có kiểm thử. Mã lịch sử không đại diện cho số lượng ca kiểm thử độc lập.
 
-| Bug ID | Mức độ | Phòng phát hiện | Mô tả lỗi & Nguyên nhân gốc | Cách khắc phục | Trạng thái |
-|---|---|---|---|---|---|
-| `BUG-001` | `CRITICAL` | Phòng 5 & CTO | **PL/pgSQL variable shadowing** trong `create_public_booking`: `OUT` param `branch_id` trùng tên cột `practitioners.branch_id` chưa alias gây lỗi `42702`. | Thêm `#variable_conflict error` và alias đầy đủ (`b.`, `p.`, `a.`, `c.`). | `CLOSED` (Verified via `pytest` Test 1 & 2) |
-| `BUG-002` | `HIGH` | Phòng 5 — Cybersecurity | **IDOR đọc PII khách chi nhánh khác** qua direct `INSERT`/`UPDATE` `customer_id` trên `appointments`. | Thu hồi quyền `INSERT` trực tiếp của `branch_manager`, khóa `customer_id`/`branch_id` trong trigger. | `CLOSED` (Verified via `pytest` Test 4) |
-| `BUG-003` | `HIGH` | Phòng 5 & CTO | **Anon ghi đè PII & lộ `customer_id`** qua `create_public_booking`. | Bỏ `customer_id` khỏi return payload; `anon` chỉ cập nhật `updated_at` khi trùng SĐT. | `CLOSED` (Verified via migration & Test 1/2) |
-| `BUG-004` | `CRITICAL` | Phòng 5 & CTO | **Bypass giá danh mục trên `appointment_items` & cột kết thúc `appointments`** + TOCTOU đọc `services`. | Thêm `trg_appointment_items_validate_insert`, khóa cột kết thúc & cấu trúc, đọc `services` 1 lần vào JSONB. | `CLOSED` (Verified via `pytest` Test 2 & 4) |
-| `BUG-005` | `MEDIUM` | Phòng 5 & CTO | **Giả mạo actor/timestamp khi DML trực tiếp** (`recorded_by`, `transacted_at`, `completed_at`). | Ép `auth.uid()` và `now()` trong trigger khi gọi từ JWT. | `CLOSED` (Verified via live DB migration) |
-| `BUG-006` | `MEDIUM` | Phòng 5 — Cybersecurity | **Cross-branch update trên `customers.phone_normalized`** bởi `branch_manager`. | Thêm `trg_customers_protect_phone_update` chỉ cho `hq_admin` sửa `phone_normalized`. | `CLOSED` (Verified via live DB migration) |
-| `BUG-007` | `MEDIUM` | Phòng 5 — Cybersecurity | **Thiếu trigger bất biến toàn diện cho `appointment_items` & `service_price_history`**. | Gắn `trg_prevent_ledger_mutation` (`UPDATE`/`DELETE`/`TRUNCATE`) cho cả 2 bảng. | `CLOSED` (Verified via `pytest` Test 2 & 3) |
-| `BUG-008` | `CRITICAL` | Phòng 5 & CTO | `ON DELETE SET NULL` deadlock với trigger bất biến khi xóa `auth.users`. | Đổi thành `ON DELETE RESTRICT` để bảo toàn audit trail. | `CLOSED` (Verified via `001_auraclinic_schema.sql`) |
-| `BUG-009` | `MEDIUM` | Phòng 5 & CTO | Hàm `SECURITY DEFINER` trong `public` nên đặt `SET search_path = ''` và `REVOKE` hai trigger. | Đặt `SET search_path = ''` & `REVOKE ALL` (`supabase db advisors` 0 cảnh báo `search_path`). | `CLOSED` (Verified via `supabase db advisors`) |
-| `BUG-010` | `LOW` | Phòng 5 & CTO | Hoàn thiện phòng thủ: giới hạn cửa sổ đặt lịch, độ dài text, `branches.is_active`, tách policy `branches_hq_*`, chặn re-cancel. | Áp dụng đầy đủ vào `001_auraclinic_schema.sql`. | `CLOSED` (Verified via `supabase db advisors`) |
-| `BUG-011` | `HIGH` | CTO Reviewer | `customers.phone_normalized` `VARCHAR(10)` ép độ dài `22001` trước `BEFORE` trigger; `NULL` trả `23502`. | Đổi cột sang `TEXT` (giữ `CHECK` 10 số) & kiểm tra `NULL` sớm. | `CLOSED` (Verified via `seed_10k.py` & `verify_data.py`) |
-| `BUG-012` | `HIGH` | CTO Reviewer | `btree_gist` đặt vào schema `extensions` & bọc `(SELECT private.*)` tránh `auth_rls_initplan`. | Cài `btree_gist WITH SCHEMA extensions` & bọc `(SELECT ...)` (`supabase db advisors` 0 lỗi perf). | `CLOSED` (Verified via `supabase db advisors`) |
-| `BUG-013` | `LOW` | CTO Reviewer | Tối ưu `idx_pt_transacted_inc` (`INCLUDE branch_id`), `DENSE_RANK()`, tách batch `seed_10k.py`. | Áp dụng đồng bộ trong schema & `seed_10k.py`. | `CLOSED` (Verified via `verify_kpis.py`) |
-| `BUG-014` | `HIGH` | Phòng 3 & QA (Live Seed) | Lỗi runtime `function pg_catalog.nullif(text, unknown) does not exist` khi seed `customers`. | Bỏ `pg_catalog.` khỏi 5 chỗ gọi SQL keyword `NULLIF(...)` & cập nhật DB thật. | `CLOSED` (Verified via `seed_10k.py` 3,000 customers & 10,000 appts OK) |
+| Mã | Rủi ro đã ghi nhận | Biện pháp trong phiên bản đối chiếu | Bằng chứng |
+|---|---|---|---|
+| 001 | Tên cột và tham số trả về không rõ phạm vi | Đặt bí danh và chỉ định rõ nguồn cột trong đặt lịch | [002][m], bài 1–2 |
+| 002 | Liên kết khách ngoài phạm vi chi nhánh | Thu hồi quyền tạo trực tiếp và kiểm tra phạm vi RPC | [002][m], bài 4 |
+| 003 | Ghi đè hồ sơ đã có khi đặt công khai | Xử lý xung đột số điện thoại bằng `DO NOTHING`, giới hạn kết quả trả về | [002][m] |
+| 004 | Thay giá trong lúc tạo chi tiết | Khóa danh mục khi đọc, lưu giá và thời lượng theo từng dòng | [002][m], bài 2 |
+| 005 | Ghi trực tiếp người thao tác và thời gian giao dịch | Giới hạn ghi qua RPC và trigger | [001][s], [002][m] |
+| 006 | Quản lý sửa hồ sơ khách dùng chung | Policy cập nhật dành cho HQ | [002][m] |
+| 007 | Sửa chi tiết lịch hoặc lịch sử giá | Trigger chặn sửa, xóa và xóa toàn bảng | [001][s] |
+| 008 | Xóa tài khoản có lịch sử liên quan | FK người thao tác dùng RESTRICT. Hồ sơ nhân sự dùng CASCADE riêng. | [Từ điển](../docs/DATA_DICTIONARY.md) |
+| 009 | Phân giải tên trong hàm đặc quyền | Cố định search_path và chỉ rõ schema | [Bảo mật](SECURITY_REPORT.md) |
+| 010 | Dữ liệu đặt lịch ngoài cửa sổ hoặc hủy lặp | Kiểm tra tham số, giờ và trạng thái | [002][m] |
+| 011 | Giới hạn độ dài trước khi chuẩn hóa điện thoại | Dùng TEXT, chuẩn hóa trước CHECK | [001][s] |
+| 012 | Phạm vi extension và truy vấn hàm hỗ trợ | Đặt btree_gist trong extensions, tách hàm tra quyền | [001][s] |
+| 013 | Index phủ sai khác, thứ hạng khi đồng điểm | Phục hồi cột phủ nếu thiếu, dùng DENSE_RANK | [002][m], [KPI](../docs/KPI_VERIFICATION.md) |
+| 014 | Deadlock khi ghi lịch đồng thời | Khóa chuyên viên trước khi kiểm tra loại trừ | [002][m], bài 1 |
+| 015 | Thu trùng trong cùng lịch | Hai index duy nhất có điều kiện | [002][m], bài 3 |
+| 016 | Trạng thái cọc mang thời gian nhập | Trigger dùng giờ giao dịch cho bản ghi mới, view đối chiếu lịch sử cũ | [Dữ liệu](../docs/seed_summary.md) |
+
+[Bài kiểm thử](../scripts/test_db_integrity.py) và [đầu ra](../docs/pytest_results.txt) được lưu riêng. Các vấn đề chưa kết luận nằm trong [sổ rủi ro](RISK_REGISTER.md).
+
+[s]: ../supabase/migrations/001_auraclinic_schema.sql
+[m]: ../supabase/migrations/002_booking_and_ledger_integrity.sql

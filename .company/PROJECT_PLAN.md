@@ -1,13 +1,12 @@
-# PROJECT PLAN — PHASE 4A (AURACLINIC DATABASE ENGINEERING)
+# Trình tự triển khai và xác minh
 
-## Chiến lược triển khai theo giai đoạn
+| Bước | Điều kiện đầu vào | Đầu ra |
+|---|---|---|
+| Định nghĩa nghiệp vụ | PDF Phase 4 | [Ma trận truy vết](REQUIREMENTS.md) |
+| Thiết lập dữ liệu | Supabase Auth và PostgreSQL | [Hai migration theo thứ tự](../supabase/README.md) |
+| Tạo mẫu | Danh mục trống và schema hợp lệ | [Dữ liệu mô phỏng](../docs/seed_summary.md) |
+| Xác minh quyền và giao dịch | Hồ sơ HQ, quản lý Quận 1 và schema thử | [Kết quả tích hợp](TEST_REPORT.md) |
+| Xác minh KPI | Sổ cái, lịch và dữ liệu chi tiết | [Đối chiếu](../docs/KPI_VERIFICATION.md) và [đo hiệu năng](PERFORMANCE_REPORT.md) |
+| Bàn giao | Phiên bản mã nguồn, báo cáo và ảnh | [Điều kiện còn mở](ACCEPTANCE_CHECKLIST.md) |
 
-| Giai đoạn | Mục tiêu | Đầu ra chính | Trạng thái |
-|---|---|---|---|
-| **Phase 1: Foundation & DevOps** | Kiểm tra công cụ, khởi tạo repo sạch, `.venv`, cấu hình Supabase local | `.venv`, `.gitignore`, `.env.example`, `requirements.txt`, `supabase/config.jsonc` | `DONE` |
-| **Phase 2: Governance & Architecture** | Phân tích PDF, lập RTM, thiết kế kiến trúc 10 bảng, viết & review SQL migration | `.company/*`, `001_auraclinic_schema.sql`, `DATA_DICTIONARY.md` | `IN_PROGRESS` |
-| **Phase 3: Offline Engineering** | Viết sẵn code `seed_10k.py`, `verify_data.py`, `verify_kpis.py`, `test_db_integrity.py`, `benchmark_queries.py` | `scripts/*.py` | `IN_PROGRESS` |
-| **Phase 4: Cloud Provisioning (Founder Gate)** | Tạo Supabase Free project mới tên `AuraClinic` tại Singapore, cấu hình `.env` cục bộ an toàn | Project ref mới & `.env` (không commit) | `BLOCKED` (Chờ Founder xác nhận/tạo project) |
-| **Phase 5: Live Execution & QA** | Chạy migration thật, tạo 2 user Auth Sandbox, chạy `seed_10k.py`, `verify_data.py`, `verify_kpis.py`, `pytest` & `benchmark_queries.py` | `docs/seed_summary.md`, `docs/KPI_VERIFICATION.md`, `docs/pytest_results.txt`, `docs/explain_*.txt` | `TODO` |
-| **Phase 6: Evidence & Audit** | Chụp `docs/db_schema_proof.png`, cập nhật số liệu thật vào `DB_ARCHITECTURE.md` & `README.md`, Founder viết phần trả lời bảo vệ, Security + Independent Audit | `.company/ACCEPTANCE_CHECKLIST.md`, `.company/SECURITY_REPORT.md` | `TODO` |
-| **Phase 7: GitHub Handover** | Xin xác nhận Founder, tạo repo GitHub công khai/riêng tư theo yêu cầu, push & kiểm chứng repo | Link GitHub repo + `HANDOVER_REPORT.md` | `TODO` |
+Thứ tự trên mô tả phụ thuộc kỹ thuật. Việc đã có schema trên dự án hiện hành chưa xác nhận bước khởi tạo từ một dự án mới.
