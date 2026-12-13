@@ -1,12 +1,13 @@
 ============================= test session starts =============================
-collecting ... collected 6 items
+collecting ... collected 7 items
 
-scripts/test_db_integrity.py::test_01_concurrency_overlap_exclusion_and_cancellation_release PASSED [ 16%]
-scripts/test_db_integrity.py::test_02_historical_snapshot_and_soft_delete PASSED [ 33%]
-scripts/test_db_integrity.py::test_03_anti_delete_immutable_ledger_and_over_refund_guard PASSED [ 50%]
-scripts/test_db_integrity.py::test_04_multi_branch_rls_real_jwt PASSED   [ 66%]
-scripts/test_db_integrity.py::test_05_rpc_reporting_accuracy_and_timezone_boundary PASSED [ 83%]
-scripts/test_db_integrity.py::test_06_deposit_required_before_completion PASSED [100%]
+scripts/test_db_integrity.py::test_01_concurrency_overlap_exclusion_and_cancellation_release PASSED [ 14%]
+scripts/test_db_integrity.py::test_02_historical_snapshot_and_soft_delete PASSED [ 28%]
+scripts/test_db_integrity.py::test_03_anti_delete_immutable_ledger_and_over_refund_guard PASSED [ 42%]
+scripts/test_db_integrity.py::test_04_multi_branch_rls_real_jwt PASSED   [ 57%]
+scripts/test_db_integrity.py::test_05_rpc_reporting_accuracy_and_timezone_boundary PASSED [ 71%]
+scripts/test_db_integrity.py::test_06_deposit_required_before_completion PASSED [ 85%]
+scripts/test_db_integrity.py::test_07_cross_branch_booking_without_profile_disclosure PASSED [100%]
 
 ============================== warnings summary ===============================
 scripts/test_db_integrity.py::test_04_multi_branch_rls_real_jwt
@@ -24,4 +25,4 @@ scripts/test_db_integrity.py::test_05_rpc_reporting_accuracy_and_timezone_bounda
     return SyncPostgrestClient(
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-================== 6 passed, 8 warnings in 121.04s (0:02:01) ==================
+======================= 7 passed, 8 warnings in 53.42s ========================

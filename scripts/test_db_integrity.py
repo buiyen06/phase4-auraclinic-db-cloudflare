@@ -926,3 +926,63 @@ def test_06_deposit_required_before_completion(sandbox, supabase_cfg) -> None:
         assert conn.execute("""
             SELECT count(*),sum(amount) FROM payment_transactions WHERE appointment_id=%s
         """, (aid,)).fetchone() == (2, total)
+
+
+def test_07_cross_branch_booking_without_profile_disclosure(sandbox, supabase_cfg):
+    """Real manager identity. Change assignment only in the disposable schema."""
+    user = _new_authed_client(
+        supabase_cfg, supabase_cfg["bm_email"], supabase_cfg["bm_password"]
+    )
+    claims = _verified_claims(user)
+    hq_claims = _verified_claims(_new_authed_client(
+        supabase_cfg, supabase_cfg["hq_email"], supabase_cfg["hq_password"]
+    ))
+    for index, (origin, dest) in enumerate([("CG_HN", "Q1_HCM"), ("Q1_HCM", "CG_HN")]):
+        with sandbox() as conn, conn.transaction(force_rollback=True):
+            def staff(code):
+                return conn.execute("""
+                    SELECT b.id,p.id FROM branches b JOIN practitioners p ON p.branch_id=b.id
+                    WHERE b.code=%s AND p.is_active ORDER BY p.id LIMIT 1
+                """, (code,)).fetchone()
+
+            src, old_prac = staff(origin)
+            dst, new_prac = staff(dest)
+            service = conn.execute("SELECT id FROM services WHERE is_active ORDER BY id LIMIT 1").fetchone()[0]
+            conn.execute("UPDATE staff_profiles SET branch_id=%s WHERE id=%s",
+                         (dst, json.loads(claims)["sub"]))
+            phone = f"090488000{index}"
+
+            def book(branch, prac, day, number, name):
+                slot = datetime.combine(_future_day(conn, day), time(10), tzinfo=VN_TZ)
+                return conn.execute("""
+                    SELECT * FROM create_public_booking(%s,%s,%s,%s,NULL,%s,%s::bigint[],NULL)
+                """, (branch, prac, name, number, slot, [service])).fetchone()
+
+            _as_staff(conn, hq_claims)
+            old = book(src, old_prac, -30, phone, "Original profile")
+            conn.execute("RESET ROLE")
+            cid = conn.execute("SELECT customer_id FROM appointments WHERE id=%s", (old[0],)).fetchone()[0]
+            for kind, amount, state in [("deposit", 50000, "deposit_paid"),
+                                        ("final_payment", old[7]-50000, "completed")]:
+                conn.execute("""INSERT INTO payment_transactions
+                    (appointment_id, branch_id, transaction_type, amount) VALUES (%s,%s,%s,%s)""",
+                    (old[0], src, kind, amount))
+                conn.execute("UPDATE appointments SET status=%s WHERE id=%s", (state, old[0]))
+            _as_staff(conn, claims)
+
+            def check_privacy():
+                assert conn.execute("SELECT id FROM customers WHERE id=%s", (cid,)).fetchall() == []
+                for table, col in [("appointments", "id"), ("appointment_items", "appointment_id"),
+                                   ("payment_transactions", "appointment_id"), ("status_history", "appointment_id")]:
+                    assert not conn.execute(f"SELECT id FROM {table} WHERE {col}=%s", (old[0],)).fetchall()
+
+            check_privacy()
+            new = book(dst, new_prac, 40, "+84"+phone[1:], "Different local name")
+            assert new[2] == dst and len(new) == 9
+            assert conn.execute("SELECT customer_id FROM appointments WHERE id=%s", (new[0],)).fetchone() == (cid,)
+            check_privacy()
+            assert conn.execute("SELECT DISTINCT branch_id FROM appointments WHERE customer_id=%s",
+                                (cid,)).fetchall() == [(dst,)]
+            conn.execute("RESET ROLE")
+            assert conn.execute("SELECT id,full_name FROM customers WHERE phone_normalized=%s",
+                                (phone,)).fetchall() == [(cid, "Original profile")]

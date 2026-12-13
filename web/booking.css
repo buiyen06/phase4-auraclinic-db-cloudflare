@@ -1,0 +1,357 @@
+.ac-book {
+  --line: #d7e6df;
+  --pine: #126956;
+  --sub: #516e68;
+  --mint: #e8f6ef;
+}
+.ac-book svg {
+  flex-shrink: 0;
+}
+.ac-intro {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  background: linear-gradient(105deg, #d7eee1, #f9f3d9);
+  padding: 35px 4%;
+}
+.ac-intro h1 {
+  font:
+    bold clamp(30px, 4vw, 44px)/1.25 Georgia,
+    serif;
+  margin: 0;
+  letter-spacing: -1px;
+}
+.ac-intro p {
+  margin: 0.5em 0 0;
+}
+.ac-landscape {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  height: 100%;
+  z-index: -1;
+}
+.ac-steps,
+.ac-steps li,
+.ac-steps span,
+.ac-book small,
+.ac-book h2,
+.ac-line,
+.ac-nav,
+.ac-nav button,
+.ac-service,
+.ac-service > svg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ac-steps {
+  list-style: none;
+  margin: 28px auto;
+  padding: 0;
+  justify-content: center;
+  gap: 20px;
+}
+.ac-steps li {
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+}
+.ac-steps li + li:before {
+  content: "";
+  width: clamp(10px, 8vw, 90px);
+  height: 1px;
+  background: #c1d8ce;
+  margin-right: 12px;
+}
+.ac-steps span {
+  justify-content: center;
+  background: #e0ebe6;
+  border-radius: 100%;
+  width: 30px;
+  height: 30px;
+}
+.ac-steps .ac-on {
+  color: var(--pine);
+}
+.ac-on span,
+.ac-times button[aria-pressed="true"] {
+  background: var(--pine);
+  color: white;
+}
+.ac-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(330px, 33%);
+  align-items: start;
+  gap: 22px;
+}
+.ac-box,
+.ac-success {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: 0 5px 15px #18372b05;
+}
+.ac-options .ac-box + .ac-box {
+  margin-top: 18px;
+}
+.ac-book h2,
+.ac-book label {
+  margin: 0;
+  font-weight: 600;
+  font-size: 19px;
+}
+.ac-book label {
+  display: block;
+  font-size: 16px;
+}
+.ac-book small,
+.ac-box p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--sub);
+  font-weight: 400;
+}
+.ac-book :is(input, textarea, select) {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  font-weight: 400;
+}
+.ac-book :is(input, textarea) {
+  resize: vertical;
+}
+.ac-box :is(h2, small, label) + label,
+.ac-box label + h2 {
+  margin-top: 20px;
+}
+.ac-find {
+  position: relative;
+  margin-top: 16px;
+}
+.ac-find svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--sub);
+}
+.ac-find input {
+  padding-left: 42px;
+}
+.ac-service {
+  width: 100%;
+  padding: 16px;
+  text-align: left;
+  background: white;
+  border-color: var(--line);
+  color: inherit;
+  margin-top: 10px;
+  gap: 15px;
+}
+.ac-service small {
+  margin: 5px 0 0;
+  font-size: 13px;
+}
+.ac-service b,
+.ac-line b {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--pine);
+  font-weight: 600;
+}
+.ac-service > svg {
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  color: var(--pine);
+}
+.ac-service[aria-pressed="true"] {
+  border-color: var(--pine);
+  background: var(--mint);
+}
+.ac-service[aria-pressed="true"] > svg {
+  color: white;
+  background: var(--pine);
+}
+.ac-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+.ac-times button {
+  background: white;
+  color: inherit;
+  border-color: var(--line);
+  padding-inline: 6px;
+}
+.ac-receipt {
+  position: sticky;
+  top: 15px;
+}
+.ac-receipt h2 {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+}
+.ac-line {
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 14px;
+  font-size: 14px;
+}
+.ac-line strong {
+  font-size: 18px;
+  color: var(--pine);
+}
+.ac-actions {
+  margin-top: 20px;
+  border-top: 1px dashed #bfd2c9;
+}
+.ac-nav {
+  margin-top: 16px;
+}
+.ac-nav button {
+  justify-content: center;
+}
+.ac-nav button[type="submit"] {
+  flex: 1;
+}
+.ac-book [role="alert"] {
+  color: #922a16;
+  background: #fff0ea;
+  padding: 10px;
+  border-radius: 8px;
+}
+.ac-success {
+  text-align: center;
+  max-width: 620px;
+  margin: 15px auto;
+}
+.ac-success > svg {
+  color: var(--pine);
+}
+.ac-success strong {
+  display: inline-block;
+  font-size: 20px;
+  letter-spacing: 1px;
+  padding: 12px 20px;
+  background: var(--mint);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 850px) {
+  .ac-layout {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 106px;
+    gap: 16px;
+  }
+  .ac-layout > * {
+    width: 100%;
+  }
+  .ac-receipt {
+    position: static;
+  }
+  .ac-actions {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 5;
+    background: white;
+    padding: 12px 4% max(12px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -6px 18px #142d2310;
+  }
+  .ac-actions .ac-line {
+    margin: 0;
+  }
+  .ac-actions .ac-nav {
+    margin-top: 8px;
+  }
+  .ac-actions [role="alert"] {
+    margin: 0 0 6px;
+  }
+  .ac-landscape {
+    height: auto;
+    width: 45%;
+  }
+  .ac-intro p {
+    max-width: 55%;
+  }
+  .ac-steps {
+    gap: 10px;
+  }
+  .ac-steps li + li:before {
+    width: 18px;
+    margin-right: 2px;
+  }
+}
+@media (max-width: 550px) {
+  .ac-box {
+    padding: 16px;
+    border-radius: 14px;
+  }
+  .ac-intro {
+    padding: 20px 16px;
+    border-radius: 14px;
+  }
+  .ac-intro p {
+    font-size: 13px;
+    max-width: 60%;
+  }
+  .ac-landscape {
+    width: 53%;
+    right: -5%;
+  }
+  .ac-steps {
+    margin: 18px 0;
+    gap: 5px;
+    justify-content: space-between;
+  }
+  .ac-steps li {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .ac-steps li + li:before {
+    display: none;
+  }
+  .ac-steps span {
+    width: 23px;
+    height: 23px;
+    font-size: 11px;
+  }
+  .ac-book h2 {
+    font-size: 17px;
+  }
+  .ac-book small,
+  .ac-box p {
+    font-size: 13px;
+  }
+  .ac-service {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+    padding: 12px;
+  }
+  .ac-service b {
+    margin: 0;
+  }
+  .ac-service > svg {
+    grid-row: 1/3;
+    grid-column: 2;
+  }
+  .ac-line {
+    font-size: 13px;
+  }
+  .ac-times {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+}

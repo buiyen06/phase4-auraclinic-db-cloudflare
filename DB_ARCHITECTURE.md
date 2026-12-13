@@ -8,11 +8,11 @@ AuraClinic quản lý lịch khám, dịch vụ và dòng tiền tại Quận 1,
 
 Một lần đặt gắn một khách hàng với một chuyên viên tại một chi nhánh. Các dịch vụ diễn ra nối tiếp trong một khoảng giờ. Mỗi chuyên viên chỉ nhận một lịch chưa hủy tại một thời điểm. Hệ thống phải giữ nguyên giá và thời lượng lúc đặt, ghi riêng từng lần thu hoặc hoàn, đồng thời giới hạn dữ liệu theo chi nhánh.
 
-[Ma trận đối chiếu](.company/REQUIREMENTS.md) liên kết các yêu cầu ở trang 1–6 của PDF với từng bằng chứng. Phạm vi kết thúc ở lớp dữ liệu, kiểm thử và đo hiệu năng.
+[Hồ sơ ứng dụng](SUBMISSION_4B.md) ghi nhận các kiểm thử qua Cloudflare Workers. Các phép đo SQL bên dưới có phạm vi và tập dữ liệu riêng.
 
 ## 3. Kiến trúc cơ sở dữ liệu
 
-[001](supabase/migrations/001_auraclinic_schema.sql) tạo mô hình, kiểu ENUM, hàm, RLS và index. [002](supabase/migrations/002_booking_and_ledger_integrity.sql) siết quyền ghi, khóa khi đặt lịch, đồng bộ index và thời điểm ghi nhận cọc. [003](supabase/migrations/003_require_deposit_before_completion.sql) thay thế hai hàm trigger để bắt buộc cọc trước khi hoàn thành. Cả ba phiên bản đã có trong lịch sử migration. [check_schema.py](scripts/check_schema.py) chạy lại DDL trong schema riêng trên cùng PostgreSQL rồi rollback. Extension btree_gist và Auth được dùng chung. Phép so sánh này chưa xác minh việc chạy nguyên bản 001 trên dự án Supabase Free mới.
+[001](supabase/migrations/001_auraclinic_schema.sql) tạo mô hình, kiểu ENUM, hàm, RLS và index. [002](supabase/migrations/002_booking_and_ledger_integrity.sql) siết quyền ghi, khóa khi đặt lịch, đồng bộ index và thời điểm ghi nhận cọc. [003](supabase/migrations/003_require_deposit_before_completion.sql) thay thế hai hàm trigger để bắt buộc cọc trước khi hoàn thành. [004](supabase/migrations/004_cross_branch_booking.sql) cho phép tiếp nhận khách xuyên chi nhánh. Cả bốn phiên bản đã có trong lịch sử migration. [check_schema.py](scripts/check_schema.py) chạy lại DDL trong schema riêng trên cùng PostgreSQL rồi rollback. Extension btree_gist và Auth được dùng chung. Phép so sánh này chưa xác minh việc chạy nguyên bản 001 trên dự án Supabase Free mới.
 
 | Đối tượng so với bản chạy lại | Số lượng trên Supabase | Sai lệch |
 |---|---:|---:|
@@ -219,7 +219,7 @@ JWT xác định `auth.uid()`. Các hàm `private.current_staff_role()`, `privat
 
 JWT quản lý Quận 1 không thấy lịch Hà Nội, Đà Nẵng, không sửa được lịch ngoài phạm vi, không đổi được quyền hoặc chi nhánh của mình. HQ thấy cả ba. Anon chỉ có quyền xem danh mục hoạt động, khung bận và đặt lịch công khai trong phạm vi nghiệp vụ, không đọc danh sách lịch hoặc số điện thoại. Với yêu cầu ghi nhạy cảm, pytest xác minh JWT qua Auth rồi dùng claims trong giao dịch `authenticated` có hoàn tác. Các truy vấn PostgREST dùng JWT thực.
 
-Policy `customers_staff_select` yêu cầu khách có lịch tại chi nhánh của quản lý. Sau 002, chỉ HQ được sửa hồ sơ khách theo `customers_staff_update`. RPC đặt lịch cũng từ chối quản lý gắn khách đã tồn tại nhưng chưa có lịch ở chi nhánh của mình. Đây là giới hạn khi tiếp nhận khách lần đầu tại chi nhánh khác. Luồng đặt công khai dùng lại hồ sơ theo số điện thoại và không ghi đè hồ sơ đã có.
+Từ migration 004, `create_public_booking` dùng lại hồ sơ theo số điện thoại chuẩn hóa mà không ghi đè dữ liệu. Quyền đặt lịch phụ thuộc vào chi nhánh tiếp nhận. Policy `customers_staff_select` dùng `private.owns_customer_origin` để giới hạn quyền đọc hồ sơ của quản lý theo chi nhánh có lịch mang ID nhỏ nhất của khách. Khi tiếp nhận khách từ nơi khác, quản lý thấy lịch mới tại quầy của mình, nhưng phép nối đến hồ sơ trả về null và lịch sử bên ngoài vẫn bị RLS lọc. Chỉ HQ có quyền sửa hồ sơ theo `customers_staff_update`.
 
 ## 9. Thiết kế Payment Ledger
 
@@ -307,9 +307,9 @@ Thời gian thực thi của lần đo đầu giảm từ 1,996 xuống 0,583 ms
 
 ## 12. Kết quả kiểm thử và giới hạn hệ thống
 
-- [Pytest](docs/pytest_results.txt) ghi nhận 6 bài đạt, 0 lỗi, 0 bỏ qua và 8 cảnh báo thư viện. Bốn bài ghi dữ liệu chạy trên schema riêng cùng Supabase. Hai bài còn lại dùng các bảng `public` qua API có kiểm soát và truy vấn đối chứng.
+- [Pytest](docs/pytest_results.txt) ghi nhận 7 bài đạt, 0 lỗi, 0 bỏ qua và 8 cảnh báo thư viện. Năm bài ghi dữ liệu chạy trên schema riêng cùng Supabase. Hai bài còn lại dùng các bảng `public` qua API có kiểm soát và truy vấn đối chứng.
 - [Đối chiếu độc lập](scripts/verify_kpis.py) dùng số nguyên và Decimal trên dữ liệu gốc. Cả 84 phép so sánh đều khớp. [Báo cáo dữ liệu](docs/seed_summary.md) ghi nhận 18 kiểm tra không có vi phạm theo định nghĩa từng phép kiểm.
-- Tổng lịch hiện hành là 10.007, gồm 10.000 lịch năm 2026 và 7 lịch thử cũ. Ngoài tập năm 2026 có thêm 7 khách và 1 dịch vụ. Số liệu thực nghiệm dùng đúng phạm vi ghi trong từng báo cáo.
+- Tổng lịch khi đo Phase 4A là 10.007, gồm 10.000 lịch năm 2026 và 7 lịch thử cũ. Ngoài tập năm 2026 có thêm 7 khách và 1 dịch vụ. Số liệu thực nghiệm dùng đúng phạm vi ghi trong từng báo cáo.
 - Phép đo dưới 25 ms áp dụng cho Quận 1 quý III/2026. Bản sao dùng `COPY FREEZE` nên số lượt đọc heap có thể khác khi dữ liệu vừa thay đổi. Ảnh Schema Visualizer minh họa 10 bảng, không chứng minh quyền thực thi hoặc view sau migration 002.
 
 ![Schema Visualizer của AuraClinic trên Supabase](docs/db_schema_proof.png)

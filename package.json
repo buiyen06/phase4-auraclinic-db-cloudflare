@@ -1,0 +1,23 @@
+{
+  "name": "auraclinic",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node web/build.js",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "hono": "^4.13.26",
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.2",
+    "wrangler": "^4.173.1"
+  }
+}

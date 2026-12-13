@@ -1,0 +1,207 @@
+.acAdmin,
+.acLogin {
+  color: #163f39;
+  text-align: left;
+  margin: 32px auto;
+  min-width: 0;
+  max-width: 1080px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.acBox {
+  display: block;
+  background: white;
+  border: 1px solid #d7e8e0;
+  border-radius: 18px;
+  padding: 24px;
+  margin: 14px 0;
+  box-shadow: 0 4px 14px #153e3405;
+}
+.acLogin {
+  max-width: 420px;
+  display: grid;
+  gap: 20px;
+  margin: 9vh auto;
+  padding: 32px;
+}
+.acAdmin h1:not(.ac-book *),
+.acLogin h1 {
+  font-size: 30px;
+  margin: 0;
+  line-height: 1.3;
+}
+.acAdmin h2:not(.ac-book *) {
+  font-size: 18px;
+  margin: 10px 0;
+}
+.acBox label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-weight: 500;
+}
+.acBox input,
+.acBox select,
+.acLine > select {
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #c8ddd7;
+  border-radius: 10px;
+  background: white;
+  color: #153f39;
+  font: inherit;
+}
+.acLine > select {
+  width: auto;
+}
+.acLine,
+.acActions,
+.acNav,
+.acFilters,
+.acStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.acLine {
+  justify-content: space-between;
+}
+.acAdmin button:not(.ac-book *),
+.acLogin button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid #145847;
+  background: #145847;
+  color: white;
+  cursor: pointer;
+}
+.acAdmin button:not(.ac-book *).secondary,
+.acNav button[aria-pressed="false"] {
+  background: white;
+  color: #145847;
+  border-color: #c8ddd7;
+}
+.acAdmin button:not(.ac-book *):hover,
+.acLogin button:hover {
+  filter: brightness(0.92);
+}
+.acAdmin button:not(.ac-book *):disabled,
+.acLogin button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.acNav {
+  margin: 25px 0;
+}
+.acAdmin p:not(.ac-book *) {
+  margin: 8px 0;
+  color: #56746d;
+  line-height: 1.55;
+}
+.acAdmin [role="alert"],
+.acLogin [role="alert"] {
+  color: #a73820;
+}
+.acAdmin [role="status"] {
+  color: #066341;
+  font-weight: 600;
+}
+.acFilters {
+  align-items: end;
+}
+.acFilters label {
+  flex: 1 1 180px;
+}
+.acStatus {
+  border-radius: 30px;
+  padding: 6px 12px;
+  color: #155285;
+  background: #e8f4ff;
+  font-size: 13px;
+}
+.acStatus.completed {
+  color: #146047;
+  background: #e2f5e9;
+}
+.acStatus.cancelled {
+  color: #893c30;
+  background: #fceee9;
+}
+.acStatus.deposit_paid {
+  color: #825311;
+  background: #fff6da;
+}
+.acBill,
+.acRank {
+  margin: 14px 0;
+  padding-top: 14px;
+  border-top: 1px solid #e6eeeb;
+}
+.acPrice > div,
+.acRank > div {
+  flex: 1 1 260px;
+}
+.acStats > .acBox {
+  flex: 1 1 300px;
+  align-self: stretch;
+  margin: 0;
+  min-width: 0;
+}
+.acStats strong {
+  font-size: clamp(21px, 3vw, 32px);
+  letter-spacing: -0.04em;
+}
+.acStats {
+  margin-top: 16px;
+}
+@media (max-width: 650px) {
+  .acAdmin,
+  .acLogin {
+    margin: 16px auto;
+  }
+  .acAdmin h1:not(.ac-book *),
+  .acLogin h1 {
+    font-size: 24px;
+  }
+  .acBox {
+    padding: 16px;
+  }
+  .acNav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .acNav button {
+    padding: 8px;
+    font-size: 13px;
+  }
+  .acFilters,
+  .acPrice {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .acLine > select {
+    width: 100%;
+  }
+  .acActions button {
+    flex: auto;
+  }
+  .acRank > div {
+    flex-basis: 100%;
+  }
+  .acBox input,
+  .acBox select {
+    font-size: 16px;
+    box-sizing: border-box;
+  }
+}

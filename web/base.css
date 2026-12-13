@@ -1,0 +1,94 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    15px/1.6 "Be Vietnam Pro",
+    sans-serif;
+  color: #133e39;
+  background: #f4f8f6;
+}
+main,
+.mast > div {
+  width: min(1150px, 92%);
+  margin: auto;
+}
+main {
+  padding: 28px 0 80px;
+}
+.mast {
+  background: white;
+  border-bottom: 1px solid #dfebe6;
+}
+.mast > div,
+.mast a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.mast > div {
+  height: 72px;
+}
+.mast a {
+  color: #126956;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 14px;
+}
+.mast .brand {
+  font: bold 26px Georgia;
+  letter-spacing: -1px;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  border-radius: 10px;
+  padding: 11px 15px;
+  color: inherit;
+  background: white;
+  border: 1px solid #cbdbd7;
+  max-width: 100%;
+}
+button {
+  cursor: pointer;
+  background: #126956;
+  color: white;
+  border-color: transparent;
+  font-weight: 600;
+}
+button.secondary {
+  background: white;
+  color: #126956;
+  border-color: #cbdbd7;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+:focus-visible {
+  outline: 3px solid #58c2ab;
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  main {
+    padding-top: 16px;
+  }
+  .mast > div {
+    height: 60px;
+  }
+  body {
+    font-size: 14px;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

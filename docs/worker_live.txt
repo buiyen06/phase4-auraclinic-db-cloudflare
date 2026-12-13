@@ -1,0 +1,11 @@
+2026-12-13T00:13:27.693398+00:00 https://auraclinic.auraclinic-buiyen06.workers.dev appointments 10010
+reports ms 130 net 2294720000 top 6 repeat % 63.08
+reports ms 122 net 2294720000 top 6 repeat % 63.08
+reports ms 173 net 5349290000 top 10 repeat % 66.45
+concurrent successes 1 conflicts 19
+reports ms 117 net 5349290000 top 10 repeat % 66.45
+snapshot, historical KPIs and price restoration verified
+reports ms 123 net 5349290000 top 10 repeat % 66.45
+deposit, cancellation, refund and net revenue verified
+slot reused, Hanoi identity linked, profile and external history hidden
+QA slots released

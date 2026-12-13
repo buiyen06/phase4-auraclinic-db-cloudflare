@@ -216,11 +216,11 @@ View kế thừa tám cột của `status_history` và bổ sung một cột tí
 |---|---|---|---|
 | `effective_at` | `TIMESTAMPTZ` | Biểu thức `COALESCE(t.transacted_at, h.changed_at)` | Dùng thời điểm giao dịch cọc khi trạng thái mới là `deposit_paid` và khớp cả lịch lẫn chi nhánh. Các trường hợp khác giữ mốc gốc. |
 
-## Quy tắc ghi sau migration 003
+## Quy tắc ghi và truy cập sau migration 004
 
 - [Migration 003](../supabase/migrations/003_require_deposit_before_completion.sql) thay thế hai hàm trigger, giữ nguyên cấu trúc cột. Khoản cọc nằm giữa 0 và tổng tiền, không gồm hai đầu. Thanh toán cuối chỉ được ghi khi lịch đã cọc và thu đủ số dư.
 
 - `authenticated` chỉ có quyền cập nhật trực tiếp cột `appointments.notes` trên các dòng RLS cho phép. Việc đặt lịch và ghi sổ đi qua RPC.
-- `customers_staff_update` giới hạn sửa hồ sơ khách hàng cho HQ. Nhân sự chi nhánh chỉ đọc hồ sơ khách có lịch tại chi nhánh được phân quyền.
+- [Migration 004](../supabase/migrations/004_cross_branch_booking.sql) giữ quyền sửa hồ sơ cho HQ. Quản lý chỉ đọc hồ sơ khách có lịch mang ID nhỏ nhất tại chi nhánh mình. RPC đặt lịch dùng lại hồ sơ theo số điện thoại chuẩn hóa kể cả khi hồ sơ nằm ngoài phạm vi đọc.
 - `trg_appointments_log_status_history` lấy giờ giao dịch cọc cho lần chuyển sang `deposit_paid`. Dữ liệu nhập cũ được đối chiếu qua view.
 - Các ràng buộc nhiều cột áp dụng trên cùng một dòng. Tổng qua nhiều dòng dịch vụ được tạo trong RPC và đối chiếu trong [báo cáo dữ liệu](seed_summary.md).

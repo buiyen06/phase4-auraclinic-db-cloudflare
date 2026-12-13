@@ -2,12 +2,18 @@
 .env
 .env.*
 !.env.example
+.dev.vars*
+.wrangler/
+node_modules/
+dist/
+test-results/
 
 # Python virtual environments & caches
 .venv/
 venv/
 env/
 __pycache__/
+*.pyc
 *.py[cod]
 *$py.class
 .pytest_cache/
