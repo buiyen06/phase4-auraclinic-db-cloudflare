@@ -2,7 +2,7 @@
 
 ## 1. Tổng quan hệ thống
 
-AuraClinic quản lý lịch khám, dịch vụ và dòng tiền tại Quận 1, Cầu Giấy và Hải Châu. PostgreSQL trên Supabase lưu dữ liệu nghiệp vụ và tính ba báo cáo. Supabase Auth xác định danh tính nhân sự. Phạm vi gồm ba migration, bằng chứng nền tại `f6a5ab0` và đối chứng bổ sung ngày 12/12/2026.
+AuraClinic quản lý lịch khám, dịch vụ và dòng tiền tại Quận 1, Cầu Giấy và Hải Châu. PostgreSQL trên Supabase lưu dữ liệu nghiệp vụ và tính ba báo cáo. Supabase Auth xác định danh tính nhân sự. Phạm vi gồm các migration, bằng chứng nền tại `f6a5ab0` và đối chứng bổ sung ngày 12/12/2026.
 
 ## 2. Phạm vi và yêu cầu nghiệp vụ
 
@@ -12,7 +12,7 @@ Một lần đặt gắn một khách hàng với một chuyên viên tại mộ
 
 ## 3. Kiến trúc cơ sở dữ liệu
 
-[001](supabase/migrations/001_auraclinic_schema.sql) tạo mô hình, kiểu ENUM, hàm, RLS và index. [002](supabase/migrations/002_booking_and_ledger_integrity.sql) siết quyền ghi, khóa khi đặt lịch, đồng bộ index và thời điểm ghi nhận cọc. [003](supabase/migrations/003_require_deposit_before_completion.sql) thay thế hai hàm trigger để bắt buộc cọc trước khi hoàn thành. [004](supabase/migrations/004_cross_branch_booking.sql) cho phép tiếp nhận khách xuyên chi nhánh. Cả bốn phiên bản đã có trong lịch sử migration. [check_schema.py](scripts/check_schema.py) chạy lại DDL trong schema riêng trên cùng PostgreSQL rồi rollback. Extension btree_gist và Auth được dùng chung. Phép so sánh này chưa xác minh việc chạy nguyên bản 001 trên dự án Supabase Free mới.
+[001](supabase/migrations/001_auraclinic_schema.sql) tạo mô hình, kiểu ENUM, hàm, RLS và index. [002](supabase/migrations/002_booking_and_ledger_integrity.sql) siết quyền ghi, khóa khi đặt lịch, đồng bộ index và thời điểm ghi nhận cọc. [003](supabase/migrations/003_require_deposit_before_completion.sql) thay thế hai hàm trigger để bắt buộc cọc trước khi hoàn thành. [004](supabase/migrations/004_cross_branch_booking.sql) cho phép tiếp nhận khách xuyên chi nhánh. [005](supabase/migrations/005_revoke_trigger_function_execute.sql) thu hồi quyền EXECUTE của anon và authenticated trên 11 hàm trigger. Cả năm phiên bản đã có trong lịch sử migration. [check_schema.py](scripts/check_schema.py) chạy lại DDL trong schema riêng trên cùng PostgreSQL rồi rollback. Extension btree_gist và Auth được dùng chung. Phép so sánh này chưa xác minh việc chạy nguyên bản 001 trên dự án Supabase Free mới.
 
 | Đối tượng so với bản chạy lại | Số lượng trên Supabase | Sai lệch |
 |---|---:|---:|

@@ -1,11 +1,11 @@
-# MY AI CHECKLIST – AuraClinic Phase 4
+# MY AI CHECKLIST
 
-**Sinh viên:** Bùi Thị Yến
+Sau khi thực hiện dự án AuraClinic, em rút ra một số thói quen cần áp dụng khi làm việc với AI:
 
-1. Kiểm tra cấu trúc cơ sở dữ liệu do AI xây dựng, bao gồm các bảng, khóa chính, khóa ngoại và ràng buộc toàn vẹn dữ liệu.
-2. Kiểm tra cơ chế chống trùng lịch hẹn ở cấp PostgreSQL, bảo đảm khi có 20 yêu cầu đặt lịch đồng thời thì chỉ một yêu cầu thành công.
-3. Kiểm tra cơ chế lưu giá tại thời điểm đặt lịch, bảo đảm việc thay đổi giá dịch vụ không ảnh hưởng đến lịch hẹn cũ.
-4. Kiểm tra phân quyền RLS, bảo đảm quản lý chi nhánh không được truy cập dữ liệu trái phép của chi nhánh khác.
-5. Kiểm tra quy trình đặt cọc, tất toán, hủy lịch và hoàn tiền, bảo đảm lịch sử giao dịch được lưu đầy đủ.
-6. Đối chiếu các chỉ số thực thu, hiệu suất chuyên viên và tỷ lệ khách hàng quay lại với dữ liệu trong Supabase.
-7. Kiểm tra website triển khai trên Cloudflare Workers, mã nguồn trên GitHub và việc bảo mật thông tin kết nối trước khi bàn giao.
+- Không vội tin khi AI báo kiểm thử thành công. Em cần kiểm tra lại những chức năng quan trọng trên website thực tế.
+- Khi xây dựng chức năng phân quyền, em cần kiểm tra cả trường hợp được phép và không được phép, tránh làm ảnh hưởng đến khách hàng sử dụng dịch vụ ở nhiều chi nhánh.
+- Khi thay đổi giá dịch vụ, em cần kiểm tra lại lịch hẹn cũ và báo cáo doanh thu để tránh sai lệch dữ liệu.
+- Trước khi bàn giao, em cần kiểm tra các tài khoản đăng nhập, vì trong quá trình thực hiện em từng gặp lỗi không đăng nhập được tài khoản Sandbox.
+- Em cần rà soát các file trên GitHub, tránh để AI tạo file thừa hoặc đưa mật khẩu và thông tin bảo mật lên repository.
+- Khi yêu cầu AI sửa lỗi, em cần giới hạn phạm vi sửa để không làm ảnh hưởng đến những chức năng đang hoạt động tốt.
+- Trước khi nộp bài, em cần đối chiếu từng yêu cầu của Mentor với sản phẩm thực tế, không chỉ dựa vào báo cáo hoàn thành của AI.

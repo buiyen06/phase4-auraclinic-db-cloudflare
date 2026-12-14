@@ -15,7 +15,7 @@
 | Trang 6, giao dịch | Live ghi nhận cọc 10.000 đồng, hủy và hoàn đủ. Thực thu không đổi sau hoàn. Đã tất toán trên Chrome và đối chiếu hai bút toán trên Supabase, xem kết quả bên dưới. |
 | Trang 6, báo cáo | Ba RPC chạy song song. Năm lần gọi API trên bản triển khai ngày 13/12/2026 mất 117–173 ms mỗi lần, gồm thời gian mạng đến máy kiểm thử. Đây là thời gian phản hồi API, không bao gồm vẽ giao diện. |
 | Trang 7, đồng thời | [Kết quả Live](docs/worker_live.txt) ghi nhận 1 lịch thành công, 19 xung đột và đặt lại được sau khi hủy. |
-| Nhận xét 4A, trang 2–3 | Bốn tình huống đã được kiểm tra trên website và API. Video trình diễn và checklist cá nhân do tác giả thực hiện riêng. |
+| Nhận xét 4A, trang 2–3 | Bốn tình huống đã được kiểm tra trên website và API. Video nghiệm thu và checklist cá nhân được nộp riêng theo yêu cầu Mentor. |
 
 Trên Chrome 390×844, quản lý Quận 1 tra mã lịch Hà Nội nhận 0 dòng, sau đó tạo lịch tại quầy `AC-20261213-010058` cho cùng số điện thoại. Giao diện ẩn hồ sơ gốc. Lịch thử đã hủy. Một lần đo từ thao tác mở Báo cáo đến khi bảng xếp hạng xuất hiện mất 229 ms.
 
