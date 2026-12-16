@@ -253,25 +253,36 @@ Hai cột public đo trên 10.007 lịch với cùng bộ lọc. EXPLAIN RPC dù
 
 ## 11. Bảo vệ các quyết định thiết kế
 
-Bốn quyết định dưới đây liên quan đến giá lịch sử, xung đột khi đặt lịch, quyền truy cập sổ cái và hiệu năng truy vấn doanh thu.
+Bốn nội dung dưới đây tổng hợp cơ sở kỹ thuật và bằng chứng thực tế từ cơ sở dữ liệu AuraClinic (phần diễn đạt cá nhân do sinh viên xác nhận khi bảo vệ).
 
 ### 11.1. Giá và thời lượng nào được bảo toàn?
 
-`services.current_price` và `current_duration_minutes` dành cho lần đặt mới. `create_public_booking` giữ khóa FOR SHARE trên dịch vụ khi đọc, chép giá, phút và tên vào `appointment_items.unit_price_snapshot`, `duration_minutes_snapshot`, `service_name_snapshot`. Bản ghi lịch giữ `total_amount`, `total_duration_minutes`, `start_time` và `end_time`. Lịch sử danh mục nằm trong `service_price_history`.
+`services.current_price` và `services.current_duration_minutes` chỉ dùng cho các lịch đặt mới. Khi tạo lịch, hàm `create_public_booking` khóa dòng dịch vụ bằng `FOR SHARE`, kiểm tra `is_active = TRUE` và `deleted_at IS NULL`, rồi sao chép tên, đơn giá và thời lượng sang ba cột snapshot trong `appointment_items`: `service_name_snapshot`, `unit_price_snapshot` và `duration_minutes_snapshot`. Đồng thời bảng `appointments` lưu tổng đã chốt tại `total_amount`, `total_duration_minutes`, `start_time` và `end_time`. Mọi thay đổi trên danh mục đều được trigger `trg_services_audit_price` ghi vết vào `service_price_history`.
 
-Thử nghiệm thay 450.000 đồng và 60 phút bằng 600.000 đồng và 90 phút cho thấy lịch cũ giữ nguyên, lịch mới nhận giá và phút mới. Nếu JOIN `services` rồi lấy `current_price` để tính lại lần khám cũ, báo cáo tăng sai 150.000 đồng và thời lượng tăng sai 30 phút. Thực thu đọc sổ cái, còn xếp hạng đọc tổng snapshot của lịch hoàn thành. Cả hai vẫn cho 450.000 đồng ở kỳ thử cũ.
+Trong kiểm thử thực tế (`test_02_historical_snapshot_and_soft_delete`), khi tăng giá dịch vụ từ **450.000 đồng** lên **600.000 đồng** và tăng thời lượng từ **60 phút** lên **90 phút**, lịch hẹn cũ vẫn giữ nguyên **450.000 đồng** và **60 phút**, còn lịch hẹn mới áp dụng **600.000 đồng** và **90 phút**. Nếu một truy vấn báo cáo tháng trước `JOIN` thẳng vào `services.current_price` và `services.current_duration_minutes`, mỗi ca khám cũ sẽ bị tính sai tăng thêm **+150.000 đồng** và **+30 phút**. Thực thu ròng của hệ thống đọc từ `payment_transactions`, còn xếp hạng doanh thu đọc `appointments.total_amount` (tính từ snapshot), nên cả hai báo cáo cũ đều giữ nguyên **450.000 đồng**. Trên dữ liệu Live ngày 16/12/2026, đã có **1.204 dòng `appointment_items`** mang `unit_price_snapshot` khác `services.current_price` nhưng vẫn bảo toàn nguyên vẹn tổng tiền lịch sử (0 sai lệch giữa `appointments.total_amount` và tổng `unit_price_snapshot`).
 
-Khi ngừng bán, dịch vụ bị loại khỏi lần đặt mới qua `is_active` và `deleted_at`. FK từ chi tiết dùng ON DELETE RESTRICT. Trigger `trg_appointment_items_no_row_mutation` và `trg_appointment_items_no_truncate` bảo vệ chi tiết đã ghi.
+Với dịch vụ ngừng kinh doanh, hệ thống áp dụng xóa mềm qua `is_active = FALSE` đồng bộ với `discontinued_at`/`deleted_at` (ràng buộc `chk_services_soft_delete_sync`). Hiện có **3 dịch vụ ngừng bán** (`SVC-17`, `SVC-18`, `SVC-SNAP-...`) bị loại khỏi danh mục đặt mới nhưng lịch hẹn cũ vẫn truy xuất bình thường. Khóa ngoại từ `appointment_items` và `service_price_history` dùng `ON DELETE RESTRICT` để cấm xóa vật lý, kết hợp trigger `trg_appointment_items_no_row_mutation` và `trg_appointment_items_no_truncate` chặn sửa, xóa và truncate chi tiết lịch đã ghi.
 
 ### 11.2. Vì sao UNIQUE và kiểm tra trước khi ghi chưa đủ?
 
-14:00 và 14:30 là hai thời điểm bắt đầu khác nhau nên UNIQUE vẫn chấp nhận. Hai transaction cùng SELECT có thể cùng thấy lịch trống trước khi bên kia commit. Với btree_gist, PostgreSQL kiểm tra trực tiếp ràng buộc `excl_appointments_no_overlap` trên `appointments`.
+Ràng buộc `UNIQUE (practitioner_id, start_time)` chỉ chặn hai lịch có cùng thời điểm bắt đầu; hai khung giờ **14:00–15:00** và **14:30–15:30** có `start_time` khác nhau nên `UNIQUE` vẫn cho qua dù giao nhau **30 phút**. Kiểm tra bằng `SELECT` trước khi `INSERT` ở tầng ứng dụng cũng thất bại khi hai giao dịch chạy đồng thời vì cả hai đều đọc thấy lịch trống trước khi bên kia `COMMIT`.
 
-14:00–15:00 và 14:30–15:30 giao nhau 30 phút. Cùng chuyên viên, toán tử `&&` phát hiện phần giao dù thời điểm bắt đầu khác nhau. Thử nghiệm năm kết nối có một lần ghi thành công và bốn lỗi `23P01` từ đúng ràng buộc tại mục 7. Khoảng cách 2 ms là giả thiết trong đề, không phải độ lệch đã đo giữa các luồng.
+PostgreSQL xử lý trực tiếp tại tầng nhân dữ liệu bằng extension `btree_gist` và Exclusion Constraint `excl_appointments_no_overlap` trên bảng `appointments`:
+
+- `EXCLUDE USING gist (practitioner_id WITH =, tstzrange(start_time, end_time, '[)') WITH &&) WHERE (status <> 'cancelled')`.
+- Kiểu khoảng nửa mở `tstzrange(..., '[)')` với toán tử giao nhau `&&` phát hiện mọi cặp lịch trùng hoặc giao giờ của cùng chuyên viên, trong khi vẫn cho phép hai lịch nối tiếp sát giờ (ví dụ 14:00–15:00 và 15:00–16:00).
+- Điều kiện `WHERE (status <> 'cancelled')` loại các lịch đã hủy khỏi ràng buộc, giúp khung giờ được giải phóng ngay khi lịch bị hủy.
+- Trong `create_public_booking` (từ migration `002`), dòng chuyên viên được khóa `FOR NO KEY UPDATE` để tuần tự hóa các giao dịch ghi cùng chuyên viên và tránh deadlock trên cây GiST, trong khi quyết định chấp nhận hay từ chối xung đột vẫn do `excl_appointments_no_overlap` thực thi.
+
+Bằng chứng kiểm thử thực tế:
+- **5 request đồng thời** trên PostgreSQL (`test_01_concurrency_overlap_exclusion_and_cancellation_release`): đúng **1 request thành công**, **4 request bị từ chối** với mã lỗi **`SQLSTATE 23P01`** (`exclusion_violation`); sau khi chuyển lịch sang `cancelled`, đặt lại khung giờ thành công.
+- **20 request đồng thời** trên Cloudflare Workers Live (`docs/worker_live.txt`): đúng **1 request thành công**, **19 request trả xung đột HTTP 409** (ánh xạ từ `23P01`), và đặt lại thành công sau khi hủy.
 
 ### 11.3. Vì sao ghi từng bút toán và xác định chi nhánh từ Auth?
 
-Mỗi lần thu cọc, thu cuối và hoàn được ghi riêng. Ví dụ, cọc 200.000 đồng rồi hoàn 100.000 đồng để lại hai mốc giao dịch và thực thu 100.000 đồng. Ghi đè số dư sẽ mất thông tin phân bổ theo tháng. Trigger chặn xóa từng dòng lẫn xóa toàn bảng. `appointments_staff_update` đối chiếu dòng cũ và dòng mới với `private.current_staff_branch_id()` lấy từ hồ sơ theo `auth.uid()`. Tham số do khách gửi không quyết định quyền.
+Thay vì ghi đè một cột `paid_amount`, hệ thống tách sổ cái chỉ-thêm (append-only) tại `payment_transactions` với ba loại bút toán `deposit`, `final_payment`, `refund` và nhật ký trạng thái tại `status_history`. Ví dụ, khách cọc **200.000 đồng** rồi hoàn **100.000 đồng** sẽ lưu đủ hai dòng giao dịch theo thời điểm phát sinh (`transacted_at`) và cho thực thu ròng **100.000 đồng**; nếu ghi đè một cột số dư sẽ mất dấu dòng tiền theo tháng và không thể đối soát kế toán. Cả hai bảng đều gắn trigger gọi `trg_prevent_ledger_mutation()` chặn tuyệt đối `UPDATE`, `DELETE` và `TRUNCATE` (`SQLSTATE 42501`), kết hợp `trg_validate_payment_transaction` khóa `FOR UPDATE` trên dòng `appointments` để ngăn hoàn tiền vượt số dư đã thu ngay cả khi gửi đồng thời. Với dữ liệu seed cũ trước migration `003`, 2.506 lịch chuyển thẳng `booked → completed` đều cân bằng tài chính 100% (`net_paid = total_amount`), 5.253 mốc `changed_at` đi lùi đã có view `status_timeline.effective_at` (0 lỗi thứ tự), và cả ba RPC báo cáo không đọc `status_history` nên không ảnh hưởng KPI hay sổ cái.
+
+Về phân quyền đa chi nhánh (RLS), danh tính nhân sự lấy từ JWT của Supabase Auth thông qua `auth.uid()`, sau đó đối chiếu với hồ sơ đang hoạt động trong `staff_profiles` qua các hàm `SECURITY DEFINER` (`SET search_path = ''`): `private.current_staff_role()`, `private.current_staff_branch_id()` và `private.is_hq_admin()`. Các policy `appointments_staff_select`, `appointments_staff_update`, `pt_staff_select` và `sh_staff_select` lọc trực tiếp theo `branch_id` gắn với `auth.uid()`, nên tham số chi nhánh do client gửi lên không thể vượt quyền (quản lý Quận 1 truy vấn lịch Hà Nội trả 0 dòng và gọi báo cáo chi nhánh khác bị từ chối HTTP 403 / `42501`). Từ migration `004`, khi quản lý Quận 1 tiếp nhận khách từng khám ở Hà Nội theo đúng `phone_normalized`, `create_public_booking` nối lịch mới vào đúng hồ sơ `customers.id` hiện có (không nhân bản hồ sơ), còn policy `customers_staff_select` dùng `private.owns_customer_origin(id)` nên quản lý Quận 1 không thể xem hồ sơ gốc hay lịch sử khám tại Hà Nội (`test_07` đạt 2 chiều).
 
 ### 11.4. Index tác động thế nào đến báo cáo doanh thu chi nhánh?
 
@@ -301,9 +312,13 @@ Planning Time: 0.152 ms
 Execution Time: 0.583 ms
 ```
 
-Index `idx_pt_branch_transacted_inc` lọc bằng branch_id và transacted_at, đưa transaction_type và amount vào INCLUDE. Cả hai trả 1.571 giao dịch cho phép tổng hợp. Seq Scan loại 12.445 dòng. Index Only Scan có 0 heap fetches. Shared hit giảm 248 xuống 12, tức 236 lượt truy cập bộ đệm. Không thấy lượt đọc đĩa trong hai kế hoạch này. Không có Bitmap Scan ở hai lần đo trên. Bảng mới ghi có thể cần đọc heap nhiều hơn.
+Index bao phủ `idx_pt_branch_transacted_inc` lập chỉ mục theo `(branch_id, transacted_at)` và đưa `transaction_type`, `amount` vào `INCLUDE`. Cả hai kế hoạch đều tổng hợp đúng 1.571 giao dịch của Quận 1 quý III/2026:
 
-Thời gian thực thi của lần đo đầu giảm từ 1,996 xuống 0,583 ms. Thời gian lập kế hoạch tăng từ 0,123 lên 0,152 ms. Bảng mục 10 báo cáo trung vị của cả năm lần.
+- **Chuyển đổi kiểu quét:** từ `Seq Scan` (quét toàn bảng, loại bỏ 12.445 dòng) sang **`Index Only Scan`** (`Heap Fetches: 0`).
+- **Giảm Buffers:** `shared hit` giảm từ **248** xuống **12** (giảm **236** buffers, tương đương giảm **95,2%**).
+- **Cải thiện thời gian thực thi:** `Execution Time` giảm từ **1,996 ms** xuống **0,583 ms** (nhanh hơn khoảng **3,4 lần**), đạt xa dưới ngưỡng mục tiêu **< 25 ms** (trung vị 5 lần chạy của RPC `rpc_net_revenue` trên bảng `public` đạt **1,329 ms**).
+
+Phép đo trước/sau thực hiện trên bản sao `UNLOGGED` dùng `COPY FREEZE` trong transaction có `ROLLBACK` trên chính Supabase để không tháo index đang chạy trên môi trường Live; khi bảng có ghi mới liên tục, `Heap Fetches` có thể cao hơn cho tới lần `VACUUM` tiếp theo.
 
 ## 12. Kết quả kiểm thử và giới hạn hệ thống
 
